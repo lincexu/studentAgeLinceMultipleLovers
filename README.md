@@ -242,6 +242,128 @@ A: 每个恋人每回合只能话题一次（已修改官方底层代码），�
 
 ## 十二、更新日志
 
+### v1.0.1 (2026-10-03)
+
+群芳 · 多恋人 Mod 更新说明
+学生时代 BepInEx 插件 | 版本 v1.0.1
+
+**一、生命周期与稳定性重构**
+
+参照参考项目，将插件入口与运行逻辑分离：
+
+- `BaseUnityPlugin.Awake()` 只负责配置和创建独立运行宿主
+- 运行逻辑放入 `DontDestroyOnLoad` 的 `RuntimeHost`
+- `OnDestroy()` 与 `OnApplicationQuit()` 统一进入幂等 `Shutdown()`
+- 修复插件入口对象被 BepInEx 管理器销毁后运行状态丢失的问题
+- 修复运行时卸载后 Harmony 补丁遗留的问题
+- 修复配置 `SettingChanged` 事件未解绑的问题
+- 清理过程改为分项容错，单项失败不再阻断后续资源释放
+- 增加插件重复初始化保护
+
+**二、独立游戏内配置 UI**
+
+不再依赖已移除的 ConfigurationManager，使用游戏原生 UIMgr / 独立 Canvas 构建配置界面。最终采用参考项目同款 UI 方案：
+
+- 独立 `ScreenSpaceOverlay` Canvas
+- `sortingOrder = 30500`
+- 1920×1080 + Expand 设计分辨率
+- `Canvas.willRenderCanvases` 居中校正
+- `TMP_Text` 文本
+- 自定义圆角 Graphic
+- 界面风格调整为米白 + 橙黄，贴合游戏风格
+- 配置项改为行容器布局：名称/描述左对齐，状态按钮右对齐，不再使用固定间隔，避免元素重叠
+
+**三、快捷键系统**
+
+- 默认快捷键：F7
+- 支持在 `.cfg` 中修改快捷键
+- 支持在配置 UI 中点击按钮后重新绑定按键
+- 使用参考项目同款 `UnityEngine.InputSystem.InputAction` 绑定
+- 增加游戏原生 `Control.GetKeyDown` 兜底
+- 增加逐帧去重，避免一次按键重复开关页面
+- 禁止将 `Escape` 绑定为配置面板快捷键；检测到 `Escape` 时自动迁移回 F7
+- 首次启动无需先执行 `LINCE CONFIG`，可直接按快捷键呼出
+
+**四、控制台命令**
+
+| 命令 | 功能 |
+|------|------|
+| `LINCE CONFIG` | 打开/关闭配置界面 |
+| `LINCE REDATING` | 重置所有恋爱活动冷却 |
+
+`LINCE REDATING` 会重置：`socialTopicCntThisRound`、`topicsThisRound`、`hasGreeting`、`breakfastId`、多恋人补丁的 `npcSocialTopicCount`、多恋人补丁的 `npcTopicsThisRound`。不会修改恋人关系、恋爱日期或恋爱历史。
+
+**五、活跃恋人配置**
+
+- 新增 cfg 配置项：活跃恋人 ID
+- 配置页面新增"活跃恋人"区域：当前活跃恋人名称、当前角色头像、下一行显示全部恋人头像
+- 点击头像即可切换活跃恋人
+- 头像使用游戏原生接口：`PersonCfg.GetHeadIcon(...)`、`UISprite.SetTextureUrl(...)`
+- 支持存档载入后自动刷新恋人列表和头像
+
+**六、关于群芳**
+
+新增独立"关于群芳"页面，包含：
+
+- Mod 名称与版本
+- GitHub 图标链接
+- Bilibili 图标链接
+- 小黑盒图标链接
+- 本次更新内容（可滚动）
+
+入口位置：
+
+- 游戏主菜单右下角
+- 配置页左下角
+- 首次加载 Mod 自动弹出关于页
+- 更新内容优先读取工坊目录下的 `readme.md`
+
+链接图标资源位于：`old\linceMultipleLovers\resources`
+
+链接：
+
+- GitHub： https://github.com/lincexu/studentAgeLinceMultipleLovers
+- Bilibili： https://www.bilibili.com/video/BV157fAByEsr
+- 小黑盒： https://xiaoheihe.cn/app/user/profile/47583706
+
+**七、其他修复**
+
+- 配置页新增"返回游戏"按钮
+- 支持 `Esc` 关闭配置页
+- 修复先打开配置页、再载入存档后恋人信息不刷新的问题
+- DLL 版本统一为 1.0.1.0
+- 项目构建成功，编辑器诊断无错误
+
+**使用方式**
+
+| 操作 | 说明 |
+|------|------|
+| F7 | 打开/关闭配置界面 |
+| Esc | 关闭配置界面 |
+| 点击开关 | 立即热生效并保存配置 |
+| F1 | 查看快捷键帮助 |
+| `LINCE CONFIG` | 控制台打开配置界面 |
+| `LINCE REDATING` | 重置恋爱活动冷却 |
+
+**可配置项目**
+
+- 启用多恋人功能
+- 绕过单身检查
+- 主角始终判定为单身
+- 允许恋爱活动
+- 强制无恋爱经历
+- 锁定当前恋人
+- 启用调试日志
+- 活跃恋人 ID
+- 配置界面快捷键
+
+**安装说明**
+
+1. 将 `LinceMultipleLovers.dll` 放入 BepInEx 插件目录
+2. 启动游戏
+3. 首次启动会自动弹出"关于群芳"
+4. 按 F7 打开配置界面
+
 ### v0.1.4 (2026-03-06)
 - 新增自定义条件5207：恋人数量判断（`5207,1,X` / `5207,-1,X`）、批量身份检查（`5207,2,1,id...` / `5207,2,-1,id...`）、恋人顺序/位置判断（`5207,3,1,X,Y` / `5207,3,2,Y` / `5207,3,3,X,Y`）、至少一个匹配（`5207,14,1,id...` / `5207,14,-1,id...`）
 - 新增自定义效果5217：全部恋人好感（`5217,0,X`）、排除好感（`5217,1,X`）、分手（`5217,6,1,X`）、恋人融洽度设置（`5217,7,X,Y`）

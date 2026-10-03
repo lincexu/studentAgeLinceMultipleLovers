@@ -3,15 +3,21 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>LinceMultipleLovers</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
     <Authors>Lince</Authors>
     <Description>多恋人Mod - 允许同时拥有多个恋人</Description>
+    <PlatformTarget>AnyCPU</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Decompiled game sources are reference material, not project sources. -->
+    <Compile Remove="gamebianyi\**" />
+
     <!-- BepInEx Core -->
     <Reference Include="BepInEx">
       <HintPath>E:\steam\steamapps\common\StudentAge\BepInEx\core\BepInEx.dll</HintPath>
@@ -37,6 +43,18 @@
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine">

@@ -2,11 +2,14 @@ using BepInEx.Configuration;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 namespace LinceMultipleLovers
 {
     public static class ModConfig
     {
+        private static ConfigFile _config = null!;
+
         // 配置项
         public static ConfigEntry<bool> EnableMultipleLovers { get; private set; } = null!;
         public static ConfigEntry<bool> BypassSingleCheck { get; private set; } = null!;
@@ -15,10 +18,15 @@ namespace LinceMultipleLovers
         public static ConfigEntry<bool> ForceNoLoveHistory { get; private set; } = null!;
         public static ConfigEntry<bool> LockLoverId { get; private set; } = null!;
         public static ConfigEntry<bool> DebugMode { get; private set; } = null!;
+        public static ConfigEntry<KeyboardShortcut> ConfigUiHotkey { get; private set; } = null!;
+        public static ConfigEntry<int> ActiveLoverId { get; private set; } = null!;
+        public static ConfigEntry<bool> AboutShown { get; private set; } = null!;
         public static ConfigEntry<string> FeedbackInfo { get; private set; } = null!;
 
         public static void Init(ConfigFile config)
         {
+            _config = config;
+
             EnableMultipleLovers = config.Bind(
                 "通用设置",
                 "启用多恋人功能",
@@ -68,6 +76,28 @@ namespace LinceMultipleLovers
                 "启用调试日志输出"
             );
 
+            ConfigUiHotkey = config.Bind(
+                "快捷键",
+                "配置界面快捷键",
+                new KeyboardShortcut(KeyCode.F7),
+                "打开或关闭游戏内多恋人配置界面，可在配置文件或游戏内界面修改"
+            );
+            if (ConfigUiHotkey.Value.MainKey == KeyCode.Escape)
+            {
+                ConfigUiHotkey.Value = new KeyboardShortcut(KeyCode.F7);
+                config.Save();
+                LinceMultipleLoversPlugin.Log.LogWarning("配置快捷键不能使用 Escape，已恢复为 F7");
+            }
+
+            ActiveLoverId = config.Bind(
+                "快捷键",
+                "活跃恋人ID",
+                0,
+                "当前恋爱活动互动的恋人角色ID"
+            );
+
+            AboutShown = config.Bind("关于", "已显示关于群芳", false, "首次加载插件时自动显示关于群芳页面");
+
             // 反馈说明（只读）
             FeedbackInfo = config.Bind(
                 "关于",
@@ -84,8 +114,30 @@ namespace LinceMultipleLovers
             ForceNoLoveHistory.SettingChanged += OnSettingChanged;
             LockLoverId.SettingChanged += OnSettingChanged;
             DebugMode.SettingChanged += OnSettingChanged;
+            ConfigUiHotkey.SettingChanged += OnSettingChanged;
+            ActiveLoverId.SettingChanged += OnSettingChanged;
+            AboutShown.SettingChanged += OnSettingChanged;
 
             LinceMultipleLoversPlugin.Log.LogInfo("配置初始化完成");
+        }
+
+        public static void Shutdown()
+        {
+            if (EnableMultipleLovers != null) EnableMultipleLovers.SettingChanged -= OnSettingChanged;
+            if (BypassSingleCheck != null) BypassSingleCheck.SettingChanged -= OnSettingChanged;
+            if (AlwaysSingleCheck != null) AlwaysSingleCheck.SettingChanged -= OnSettingChanged;
+            if (AllowLoveActivity != null) AllowLoveActivity.SettingChanged -= OnSettingChanged;
+            if (ForceNoLoveHistory != null) ForceNoLoveHistory.SettingChanged -= OnSettingChanged;
+            if (LockLoverId != null) LockLoverId.SettingChanged -= OnSettingChanged;
+            if (DebugMode != null) DebugMode.SettingChanged -= OnSettingChanged;
+            if (ConfigUiHotkey != null) ConfigUiHotkey.SettingChanged -= OnSettingChanged;
+            if (ActiveLoverId != null) ActiveLoverId.SettingChanged -= OnSettingChanged;
+            if (AboutShown != null) AboutShown.SettingChanged -= OnSettingChanged;
+        }
+
+        public static void Save()
+        {
+            _config?.Save();
         }
 
         /// <summary>

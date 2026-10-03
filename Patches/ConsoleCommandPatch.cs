@@ -60,6 +60,21 @@ namespace LinceMultipleLovers.Patches
             Register("ADDFOLLOW", "LINCE ADDFOLLOW <数量>",     "增加关注上限 (等效effect [20,92,X])", HandleAddFollowCommand);
             Register("NPC",       "LINCE NPC [ID|NAME] [参数]", "查询角色信息",                HandleNpcCommand);
             Register("RESOCIAL",  "LINCE RESOCIAL",            "刷新所有角色社交事件(重新检测可触发事件)", HandleResocialCommand);
+            Register("CONFIG",    "LINCE CONFIG",              "打开/关闭多恋人配置界面", HandleConfigCommand);
+            Register("REDATING",  "LINCE REDATING",            "重置所有恋爱活动冷却时间", HandleRedatingCommand);
+        }
+
+        private static void HandleConfigCommand(string[] parms)
+        {
+            LinceMultipleLoversPlugin.Log.LogInfo("收到 LINCE CONFIG 命令");
+            DebugCommands.ToggleConfigUi();
+            Print("已切换多恋人配置界面");
+        }
+
+        private static void HandleRedatingCommand(string[] parms)
+        {
+            DebugCommands.ResetDatingCooldowns();
+            Print("已重置所有恋爱活动冷却时间");
         }
 
         /// <summary>

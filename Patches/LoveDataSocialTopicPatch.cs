@@ -85,6 +85,13 @@ namespace LinceMultipleLovers.Patches
             }
         }
 
+        public static void ResetAllCooldowns()
+        {
+            ResetForNewRound();
+            if (ModConfig.DebugMode.Value)
+                LinceMultipleLoversPlugin.Log.LogInfo("[SocialTopic] 手动重置所有恋人话题冷却");
+        }
+
         /// <summary>
         /// 修改CanSocialTopic方法 - 检查当前NPC是否可以话题
         /// 原逻辑: return this.socialTopicCntThisRound == 0;

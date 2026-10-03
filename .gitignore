@@ -3,3 +3,6 @@ obj/
 *.user
 *.suo
 .vs/
+
+# 反编译的游戏源代码，仅作参考，不提交
+gamebianyi/

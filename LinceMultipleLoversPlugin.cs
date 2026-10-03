@@ -16,9 +16,15 @@ namespace LinceMultipleLovers
         internal static ManualLogSource Log { get; private set; } = null!;
         internal static Harmony Harmony { get; private set; } = null!;
         internal static MultipleLoversManager LoversManager { get; private set; } = null!;
+        internal static LinceMultipleLoversRuntimeHost RuntimeHost { get; private set; } = null!;
+        private static bool _isShutdown;
 
         private void Awake()
         {
+            if (RuntimeHost != null)
+                return;
+
+            _isShutdown = false;
             try
             {
                 Log = Logger;
@@ -36,8 +42,11 @@ namespace LinceMultipleLovers
                 // 手动应用所有补丁
                 ApplyPatches();
 
-                // 初始化调试命令
-                DebugCommands.Init();
+                // BepInEx入口对象可能被管理器销毁，运行时状态由独立宿主持有
+                var runtimeObject = new UnityEngine.GameObject("LinceMultipleLovers_RuntimeHost");
+                runtimeObject.hideFlags = UnityEngine.HideFlags.HideAndDontSave;
+                UnityEngine.Object.DontDestroyOnLoad(runtimeObject);
+                RuntimeHost = runtimeObject.AddComponent<LinceMultipleLoversRuntimeHost>();
 
                 Log.LogInfo("多恋人Mod加载完成!");
                 Log.LogInfo("调试快捷键: F1=帮助, F2=状态, F3=强制设置当前NPC为恋人, F4=检查配置");
@@ -45,6 +54,7 @@ namespace LinceMultipleLovers
             catch (Exception ex)
             {
                 Log.LogError($"多恋人Mod加载失败: {ex}");
+                Shutdown();
             }
         }
 
@@ -617,17 +627,70 @@ namespace LinceMultipleLovers
             }
         }
 
-        private void OnDestroy()
+        internal static void Shutdown()
+        {
+            if (_isShutdown)
+                return;
+
+            _isShutdown = true;
+            Cleanup("Harmony补丁", () => Harmony?.UnpatchSelf());
+            Cleanup("调试命令", DebugCommands.Shutdown);
+            Cleanup("配置事件", ModConfig.Shutdown);
+            RuntimeHost = null!;
+            Log?.LogInfo("多恋人Mod已卸载");
+        }
+
+        private static void Cleanup(string name, Action action)
         {
             try
             {
-                Harmony?.UnpatchSelf();
-                Log.LogInfo("多恋人Mod已卸载");
+                action();
             }
             catch (Exception ex)
             {
-                Log.LogError($"卸载Mod时出错: {ex}");
+                Log?.LogError($"清理{name}时出错: {ex}");
             }
+        }
+
+        private void OnDestroy()
+        {
+            // BepInEx入口对象不是运行时宿主，不能在这里撤销仍在使用的补丁。
+            Log?.LogInfo("BepInEx入口对象已销毁，运行时宿主继续工作");
+        }
+    }
+
+    public sealed class LinceMultipleLoversRuntimeHost : UnityEngine.MonoBehaviour
+    {
+        private bool _shutdown;
+
+        private void Awake()
+        {
+            DebugCommands.Init();
+        }
+
+        private void OnApplicationQuit()
+        {
+            Shutdown();
+        }
+
+        private void Update()
+        {
+            if (!_shutdown)
+                DebugCommands.EnsureHost();
+        }
+
+        private void OnDestroy()
+        {
+            Shutdown();
+        }
+
+        private void Shutdown()
+        {
+            if (_shutdown)
+                return;
+
+            _shutdown = true;
+            LinceMultipleLoversPlugin.Shutdown();
         }
     }
 
@@ -635,6 +698,6 @@ namespace LinceMultipleLovers
     {
         public const string PLUGIN_GUID = "lince.multiplelovers";
         public const string PLUGIN_NAME = "LinceMultipleLovers";
-        public const string PLUGIN_VERSION = "1.0.0";
+        public const string PLUGIN_VERSION = "1.0.1";
     }
 }
