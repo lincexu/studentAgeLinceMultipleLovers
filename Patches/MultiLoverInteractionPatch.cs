@@ -15,6 +15,9 @@ namespace LinceMultipleLovers.Patches
     /// </summary>
     public static class MultiLoverInteractionPatch
     {
+        private static readonly FieldInfo? DetailSocialRoleField =
+            typeof(DetailSocialView).GetField("role", BindingFlags.NonPublic | BindingFlags.Instance);
+
         private static readonly FieldInfo? MapSceneGreetingEvtIdField =
             typeof(MapSceneView).GetField("greetingEvtId", BindingFlags.NonPublic | BindingFlags.Instance);
 
@@ -90,6 +93,22 @@ namespace LinceMultipleLovers.Patches
         public static void MapScene_ShowGreetingEvt_Postfix()
         {
             LoverInteractionContext.GreetingLoverId = 0;
+        }
+
+        // =====================================================================
+        //  2. DetailSocialView 对所有恋人隐藏"取消关注"按钮
+        // =====================================================================
+
+        public static void DetailSocial_RefreshFocus_Postfix(DetailSocialView __instance)
+        {
+            if (!ModConfig.EnableMultipleLovers.Value)
+                return;
+
+            var role = DetailSocialRoleField?.GetValue(__instance) as Role;
+            if (role != null && LoverIdInterceptor.IsLover(role.id) && __instance.btn_unfocus != null)
+            {
+                __instance.btn_unfocus.gameObject.SetActive(false);
+            }
         }
     }
 }

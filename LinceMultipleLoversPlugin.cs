@@ -730,6 +730,14 @@ namespace LinceMultipleLovers
                             postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_ShowGreetingEvt_Postfix)));
                     }
 
+                    var detailSocialViewType = typeof(View.Main.DetailSocialView);
+                    var refreshFocusMethod = detailSocialViewType.GetMethod("RefreshFocus", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (refreshFocusMethod != null)
+                    {
+                        Harmony.Patch(refreshFocusMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.DetailSocial_RefreshFocus_Postfix)));
+                    }
+
                     Log.LogInfo("成功应用MultiLoverInteraction补丁");
                 }
                 catch (Exception ex)
