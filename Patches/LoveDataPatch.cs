@@ -171,6 +171,22 @@ namespace LinceMultipleLovers.Patches
         {
             __state = __instance.loverId; // 保存原恋人ID
             _intimacyBeforeSetLover = Singleton<RoleMgr>.Ins.GetRole().GetAttr(520); // 保存当前亲密值到静态字段
+
+            if (ModConfig.EnableMultipleLovers.Value)
+            {
+                if (_roleId > 0 && __state == 0 && !LoverIdInterceptor.HasLover())
+                {
+                    // 首位恋人：将原版初始化的 +5 亲密度直接计入该恋人
+                    IntimacyContributionTracker.FirstLoverBeingSet = _roleId;
+                    IntimacyContributionTracker.SuppressTracking = false;
+                }
+                else if (_roleId > 0)
+                {
+                    // 新增第 2+ 位恋人：屏蔽原版临时重置为 5 再恢复原值的过渡波动
+                    IntimacyContributionTracker.FirstLoverBeingSet = 0;
+                    IntimacyContributionTracker.SuppressTracking = true;
+                }
+            }
             
             if (ModConfig.DebugMode.Value)
             {
@@ -182,56 +198,66 @@ namespace LinceMultipleLovers.Patches
         [HarmonyPostfix]
         public static void SetLover_Postfix(LoveData __instance, int _roleId, int __state)
         {
-            if (!ModConfig.EnableMultipleLovers.Value)
-                return;
-
-            if (_roleId > 0)
+            try
             {
-                // 添加到Mod的多恋人列表
-                LinceMultipleLoversPlugin.LoversManager.AddLover(_roleId);
+                if (!ModConfig.EnableMultipleLovers.Value)
+                    return;
 
-                // 如果之前有恋人，保留原恋人
-                if (__state > 0 && __state != _roleId)
+                if (_roleId > 0)
                 {
-                    LinceMultipleLoversPlugin.LoversManager.AddLover(__state);
-                    
-                    // 重要：不恢复loverId，保持为新恋人
-                    // 这样珍贵回忆等系统能正确响应
-                    // loverId会在下次交互时通过MapRoleView.RefreshData自动调整
-                    
-                    if (ModConfig.DebugMode.Value)
+                    // 添加到Mod的多恋人列表
+                    LinceMultipleLoversPlugin.LoversManager.AddLover(_roleId);
+                    IntimacyContributionTracker.EnsureLoverEntry(_roleId);
+
+                    // 如果之前有恋人，保留原恋人
+                    if (__state > 0 && __state != _roleId)
                     {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 添加新恋人 {_roleId}，保留原恋人 {__state}，loverId保持为{_roleId}");
+                        LinceMultipleLoversPlugin.LoversManager.AddLover(__state);
+                        
+                        // 重要：不恢复loverId，保持为新恋人
+                        // 这样珍贵回忆等系统能正确响应
+                        // loverId会在下次交互时通过MapRoleView.RefreshData自动调整
+                        
+                        if (ModConfig.DebugMode.Value)
+                        {
+                            LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 添加新恋人 {_roleId}，保留原恋人 {__state}，loverId保持为{_roleId}");
+                        }
+                    }
+                    else
+                    {
+                        if (ModConfig.DebugMode.Value)
+                        {
+                            LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 设置第一个恋人 {_roleId}");
+                        }
+                    }
+                    
+                    // 恢复亲密值（阻止重置为5）
+                    if (_intimacyBeforeSetLover > 5f)
+                    {
+                        Singleton<RoleMgr>.Ins.GetRole().SetAttr(520, _intimacyBeforeSetLover, 0f);
+                        
+                        if (ModConfig.DebugMode.Value)
+                        {
+                            LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 恢复亲密值: {_intimacyBeforeSetLover} (阻止重置为5)");
+                        }
                     }
                 }
-                else
+                else if (__state > 0)
                 {
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 设置第一个恋人 {_roleId}");
-                    }
-                }
-                
-                // 恢复亲密值（阻止重置为5）
-                if (_intimacyBeforeSetLover > 5f)
-                {
-                    Singleton<RoleMgr>.Ins.GetRole().SetAttr(520, _intimacyBeforeSetLover, 0f);
+                    // 分手/清除恋人
+                    LinceMultipleLoversPlugin.LoversManager.RemoveLover(__state);
+                    IntimacyContributionTracker.RemoveLover(__state);
                     
                     if (ModConfig.DebugMode.Value)
                     {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 恢复亲密值: {_intimacyBeforeSetLover} (阻止重置为5)");
+                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 分手，移除恋人 {__state}");
                     }
                 }
             }
-            else if (__state > 0)
+            finally
             {
-                // 分手/清除恋人
-                LinceMultipleLoversPlugin.LoversManager.RemoveLover(__state);
-                
-                if (ModConfig.DebugMode.Value)
-                {
-                    LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 分手，移除恋人 {__state}");
-                }
+                IntimacyContributionTracker.SuppressTracking = false;
+                IntimacyContributionTracker.FirstLoverBeingSet = 0;
             }
         }
 

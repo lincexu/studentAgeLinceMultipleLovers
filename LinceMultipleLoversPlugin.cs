@@ -768,6 +768,89 @@ namespace LinceMultipleLovers
                     Log.LogError($"应用MultiLoverInteraction补丁失败: {ex}");
                 }
 
+                // 应用IntimacyContributionPatch - 各恋人亲密度贡献追踪与旁挂存档
+                Log.LogInfo("正在应用IntimacyContribution补丁...");
+                try
+                {
+                    var roleSetAttrMethod = typeof(TheEntity.Role).GetMethod("SetAttr",
+                        BindingFlags.Public | BindingFlags.Instance,
+                        null,
+                        new[] { typeof(int), typeof(float), typeof(float) },
+                        null);
+                    if (roleSetAttrMethod != null)
+                    {
+                        Harmony.Patch(roleSetAttrMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.Role_SetAttr_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.Role_SetAttr_Postfix)));
+                    }
+
+                    var bagGiveItemMethod = typeof(BagMgr).GetMethod("GiveItem", BindingFlags.Public | BindingFlags.Instance);
+                    if (bagGiveItemMethod != null)
+                    {
+                        Harmony.Patch(bagGiveItemMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.BagMgr_GiveItem_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.BagMgr_GiveItem_Postfix)));
+                    }
+
+                    if (helpLoveActionMethod != null)
+                    {
+                        Harmony.Patch(helpLoveActionMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.HelpLoveAction_Prefix)));
+                    }
+
+                    var showEventMethod = typeof(CommonEvtMgr).GetMethod("ShowEvent", BindingFlags.Public | BindingFlags.Instance);
+                    if (showEventMethod != null)
+                    {
+                        Harmony.Patch(showEventMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.CommonEvtMgr_ShowEvent_Prefix)));
+                    }
+
+                    var saveMgrType = typeof(Sdk.SaveMgr);
+                    var saveMethod = saveMgrType.GetMethod("Save", BindingFlags.Public | BindingFlags.Instance);
+                    if (saveMethod != null)
+                    {
+                        Harmony.Patch(saveMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Save_Prefix)));
+                    }
+                    var saveAsyncMethod = saveMgrType.GetMethod("SaveAsync", BindingFlags.Public | BindingFlags.Instance);
+                    if (saveAsyncMethod != null)
+                    {
+                        Harmony.Patch(saveAsyncMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Save_Prefix)));
+                    }
+                    var loadMethod = saveMgrType.GetMethod("Load", BindingFlags.Public | BindingFlags.Instance);
+                    if (loadMethod != null)
+                    {
+                        Harmony.Patch(loadMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Load_Prefix)));
+                    }
+                    var loadAsyncMethod = saveMgrType.GetMethod("LoadAsync", BindingFlags.Public | BindingFlags.Instance);
+                    if (loadAsyncMethod != null)
+                    {
+                        Harmony.Patch(loadAsyncMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Load_Prefix)));
+                    }
+
+                    var rmInit = typeof(RoleMgr).GetMethod("Init", BindingFlags.Public | BindingFlags.Instance);
+                    if (rmInit != null)
+                    {
+                        Harmony.Patch(rmInit,
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.RoleMgr_Init_Postfix)));
+                    }
+                    var rmLoadEnd = typeof(RoleMgr).GetMethod("LoadEnd", BindingFlags.Public | BindingFlags.Instance);
+                    if (rmLoadEnd != null)
+                    {
+                        Harmony.Patch(rmLoadEnd,
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.RoleMgr_LoadEnd_Postfix)));
+                    }
+
+                    Log.LogInfo("成功应用IntimacyContribution补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用IntimacyContribution补丁失败: {ex}");
+                }
+
                 Log.LogInfo("所有补丁应用完成!");
             }
             catch (Exception ex)
