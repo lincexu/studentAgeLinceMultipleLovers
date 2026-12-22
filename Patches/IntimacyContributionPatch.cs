@@ -1,10 +1,7 @@
 using Config;
-using HarmonyLib;
 using Sdk;
 using TheEntity;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using View.Common;
 
 namespace LinceMultipleLovers.Patches
@@ -14,18 +11,11 @@ namespace LinceMultipleLovers.Patches
     /// 1. 监听 Role.SetAttr(520, ...) 捕获一切亲密度增减（话题/生日送礼/约会/事件/衰减）。
     /// 2. 监听 BagMgr.GiveItem、ActionData.HelpLoveAction、CommonEvtMgr.ShowEvent 绑定具体归属恋人。
     /// 3. 监听 SaveMgr 存/读档与 RoleMgr 生命周期，使用旁挂 JSON 持久化统计数据。
-    /// 4. 挂钩 CurrencyDescHelper.Currency 与 DescriptionView.RefreshContent，
-    ///    在顶部亲密度悬浮框总值下一行靠右展示各恋人贡献（如：肖清雅 +29.5、薛诗蕾 +38.2）。
+    /// 4. 挂钩 CurrencyDescHelper.Currency(_type == ±1, _id == 520)，
+    ///    在顶部亲密度悬浮框总值下方（解锁说明顶部）靠右展示各恋人贡献，不占用底部黄色属性栏。
     /// </summary>
     public static class IntimacyContributionPatch
     {
-        private static bool _isShowingIntimacyBreakdown;
-        private static bool _savedDefaultTypeStyle;
-        private static TextAlignmentOptions _origTypeAlignment;
-        private static bool _origTypeWordWrap;
-        private static float _origTypeFontSize;
-        private static float _origTypeHeight;
-
         // =====================================================================
         //  1. Role.SetAttr(520) 捕获亲密度变化
         // =====================================================================
@@ -116,69 +106,35 @@ namespace LinceMultipleLovers.Patches
         }
 
         // =====================================================================
-        //  4. 亲密度悬浮框展示（总值下一行靠右）
+        //  4. 亲密度悬浮框展示（总值下一行靠右，不占用底部 txtex_type 属性栏）
         // =====================================================================
 
         public static void CurrencyDesc_Postfix(int _type, int _id, ref DescData? __result)
         {
-            if (Mathf.Abs(_type) != 0)
+            if (Mathf.Abs(_type) != 1 || _id != 520 || !ModConfig.EnableMultipleLovers.Value)
                 return;
 
-            if (_id == 520 && ModConfig.EnableMultipleLovers.Value && __result.HasValue)
-            {
-                string? line = IntimacyContributionTracker.FormatTooltipLine();
-                if (!string.IsNullOrEmpty(line))
-                {
-                    DescData data = __result.Value;
-                    data.txt = line;
-                    __result = data;
-                    _isShowingIntimacyBreakdown = true;
-                    return;
-                }
-            }
-
-            _isShowingIntimacyBreakdown = false;
-        }
-
-        public static void DescriptionView_RefreshContent_Postfix(DescriptionView __instance)
-        {
-            var typeText = __instance?.txtex_type;
-            if (typeText == null)
+            string? line = IntimacyContributionTracker.FormatTooltipLine();
+            if (string.IsNullOrEmpty(line))
                 return;
 
-            if (!_savedDefaultTypeStyle)
+            string header = $"<align=\"right\"><size=80%><color=#9E6D3B>{line}</color></size></align>";
+
+            if (__result.HasValue)
             {
-                _origTypeAlignment = typeText.alignment;
-                _origTypeWordWrap = typeText.enableWordWrapping;
-                _origTypeFontSize = typeText.fontSize;
-                _origTypeHeight = typeText.rectTransform.sizeDelta.y;
-                _savedDefaultTypeStyle = true;
-            }
-
-            if (_isShowingIntimacyBreakdown && !string.IsNullOrEmpty(typeText.text))
-            {
-                typeText.gameObject.SetActive(true);
-                typeText.alignment = TextAlignmentOptions.Right;
-                typeText.enableWordWrapping = true;
-                typeText.fontSize = Mathf.Max(18f, _origTypeFontSize * 0.85f);
-                typeText.ForceMeshUpdate();
-
-                float targetHeight = Mathf.Max(_origTypeHeight, typeText.preferredHeight + 6f);
-                if (targetHeight > 0f)
-                    typeText.rectTransform.SetSizeY(targetHeight);
-
-                if (__instance!.showingXform != null)
-                    LayoutRebuilder.ForceRebuildLayoutImmediate(__instance.showingXform);
-
-                _isShowingIntimacyBreakdown = false;
+                DescData data = __result.Value;
+                data.txt = string.IsNullOrEmpty(data.txt)
+                    ? header
+                    : $"{header}\n<size=40%>\n</size><align=\"left\">{data.txt}</align>";
+                __result = data;
             }
             else
             {
-                typeText.alignment = _origTypeAlignment;
-                typeText.enableWordWrapping = _origTypeWordWrap;
-                typeText.fontSize = _origTypeFontSize;
-                if (_origTypeHeight > 0f)
-                    typeText.rectTransform.SetSizeY(_origTypeHeight);
+                __result = new DescData
+                {
+                    code = 1000,
+                    txt = header
+                };
             }
         }
     }

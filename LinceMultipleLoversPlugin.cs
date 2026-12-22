@@ -851,13 +851,6 @@ namespace LinceMultipleLovers
                             postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.CurrencyDesc_Postfix)));
                     }
 
-                    var descRefreshMethod = typeof(View.Common.DescriptionView).GetMethod("RefreshContent", BindingFlags.NonPublic | BindingFlags.Instance);
-                    if (descRefreshMethod != null)
-                    {
-                        Harmony.Patch(descRefreshMethod,
-                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.DescriptionView_RefreshContent_Postfix)));
-                    }
-
                     Log.LogInfo("成功应用IntimacyContribution补丁");
                 }
                 catch (Exception ex)
