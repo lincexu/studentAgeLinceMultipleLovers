@@ -1,6 +1,5 @@
 using HarmonyLib;
-using System;
-using System.Collections.Generic;
+using System.Reflection;
 using Sdk;
 using TheEntity;
 using View.Main;
@@ -8,85 +7,74 @@ using View.Main;
 namespace LinceMultipleLovers.Patches
 {
     /// <summary>
-    /// MapRoleView话题补丁 - 修复恋爱话题使用正确的NPC ID
-    /// 策略：在话题交互时直接修改loverId为当前NPC
+    /// MapRoleView 单元格补丁 - 为地图角色选项渲染与点击绑定准确的 NPC 作用域。
     /// </summary>
     public static class MapRoleViewTopicPatch
     {
-        /// <summary>
-        /// 临时存储当前正在交互的NPC ID
-        /// </summary>
-        public static int CurrentNpcId { get; set; } = 0;
+        private static readonly FieldInfo? NpcField =
+            typeof(MapRoleView).GetField("npc", BindingFlags.NonPublic | BindingFlags.Instance);
 
         /// <summary>
-        /// 修改OnCellRender - 当渲染308按钮时记录当前NPC并修改loverId
+        /// 当前 MapRoleView 正在交互的 NPC ID（离开界面时清零）。
         /// </summary>
-        [HarmonyPatch(typeof(MapRoleView), "OnCellRender")]
-        [HarmonyPostfix]
-        public static void OnCellRender_Postfix(MapRoleView __instance, UICell _cell)
+        public static int CurrentNpcId { get; set; }
+
+        public struct CellRenderState
         {
+            public bool Pushed;
+            public int RestoreLoverId;
+        }
+
+        [HarmonyPatch(typeof(MapRoleView), "OnCellRender")]
+        [HarmonyPrefix]
+        public static void OnCellRender_Prefix(MapRoleView __instance, UICell _cell, out CellRenderState __state)
+        {
+            __state = new CellRenderState { Pushed = false, RestoreLoverId = -1 };
             if (!ModConfig.EnableMultipleLovers.Value)
                 return;
 
-            // 获取按钮ID
-            int btnId = (int)_cell.data;
-            
-            // 调试：记录所有按钮ID
-            if (ModConfig.DebugMode.Value)
-            {
-                LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] OnCellRender 按钮ID: {btnId}");
-            }
-            
-            // 只处理308按钮（恋爱话题）
-            if (btnId != 308)
+            var npc = NpcField?.GetValue(__instance) as Role;
+            if (npc == null)
                 return;
 
-            // 获取当前NPC
-            var npcField = typeof(MapRoleView).GetField("npc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var npc = npcField?.GetValue(__instance) as Role;
-            
-            if (ModConfig.DebugMode.Value)
-            {
-                LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] NPC: {npc?.Name ?? "null"}({npc?.id ?? 0}), 是否恋人: {LoverIdInterceptor.IsLover(npc?.id ?? 0)}");
-            }
-            
-            if (npc != null && LoverIdInterceptor.IsLover(npc.id))
-            {
-                // 记录当前NPC ID
-                CurrentNpcId = npc.id;
-                
-                // 如果loverId已锁定，跳过自动切换
-                if (LoverIdInterceptor.LoverIdLocked)
-                    return;
+            CurrentNpcId = npc.id;
+            LoverInteractionContext.PushNpc(npc.id);
+            __state.Pushed = true;
 
-                // 直接修改loverId为当前NPC
-                var loveData = Singleton<RoleMgr>.Ins.GetLoveData();
-                if (loveData != null && loveData.loverId != npc.id)
+            if (!LoverIdInterceptor.IsLover(npc.id))
+                return;
+
+            var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+            if (loveData != null && loveData.loverId != npc.id)
+            {
+                if (LoverIdInterceptor.LoverIdLocked)
                 {
-                    int originalLoverId = loveData.loverId;
+                    __state.RestoreLoverId = loveData.loverId;
                     loveData.loverId = npc.id;
-                    
-                    // 记录为最近交互的恋人
-                    LastInteractedLover.SetLastLover(npc.id);
-                    
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] 渲染308按钮，修改loverId: {originalLoverId} -> {npc.id} ({npc.Name})");
-                    }
                 }
-                else if (loveData != null && loveData.loverId == npc.id)
+                else
                 {
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] loverId已经是{npc.id}，无需修改");
-                    }
+                    loveData.loverId = npc.id;
+                    LastInteractedLover.SetLastLover(npc.id);
                 }
             }
         }
 
-        /// <summary>
-        /// 修改OnCellCreate - 当创建308按钮时记录当前NPC
-        /// </summary>
+        [HarmonyPatch(typeof(MapRoleView), "OnCellRender")]
+        [HarmonyPostfix]
+        public static void OnCellRender_Postfix(CellRenderState __state)
+        {
+            if (__state.RestoreLoverId >= 0)
+            {
+                var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+                if (loveData != null)
+                    loveData.loverId = __state.RestoreLoverId;
+            }
+
+            if (__state.Pushed)
+                LoverInteractionContext.PopNpc();
+        }
+
         [HarmonyPatch(typeof(MapRoleView), "OnCellCreate")]
         [HarmonyPostfix]
         public static void OnCellCreate_Postfix(MapRoleView __instance, UICell _cell)
@@ -94,60 +82,9 @@ namespace LinceMultipleLovers.Patches
             if (!ModConfig.EnableMultipleLovers.Value)
                 return;
 
-            // 获取按钮ID
-            int btnId = (int)_cell.data;
-            
-            // 调试：记录所有按钮ID
-            if (ModConfig.DebugMode.Value)
-            {
-                LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] OnCellCreate 按钮ID: {btnId}");
-            }
-            
-            // 只处理308按钮（恋爱话题）
-            if (btnId != 308)
-                return;
-
-            // 获取当前NPC
-            var npcField = typeof(MapRoleView).GetField("npc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var npc = npcField?.GetValue(__instance) as Role;
-            
-            if (ModConfig.DebugMode.Value)
-            {
-                LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] NPC: {npc?.Name ?? "null"}({npc?.id ?? 0}), 是否恋人: {LoverIdInterceptor.IsLover(npc?.id ?? 0)}");
-            }
-            
-            if (npc != null && LoverIdInterceptor.IsLover(npc.id))
-            {
-                // 记录当前NPC ID
+            var npc = NpcField?.GetValue(__instance) as Role;
+            if (npc != null)
                 CurrentNpcId = npc.id;
-                
-                // 如果loverId已锁定，跳过自动切换
-                if (LoverIdInterceptor.LoverIdLocked)
-                    return;
-
-                // 直接修改loverId为当前NPC
-                var loveData = Singleton<RoleMgr>.Ins.GetLoveData();
-                if (loveData != null && loveData.loverId != npc.id)
-                {
-                    int originalLoverId = loveData.loverId;
-                    loveData.loverId = npc.id;
-                    
-                    // 记录为最近交互的恋人
-                    LastInteractedLover.SetLastLover(npc.id);
-                    
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] 创建308按钮，修改loverId: {originalLoverId} -> {npc.id} ({npc.Name})");
-                    }
-                }
-                else if (loveData != null && loveData.loverId == npc.id)
-                {
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[MapRoleViewTopic] loverId已经是{npc.id}，无需修改");
-                    }
-                }
-            }
         }
     }
 }

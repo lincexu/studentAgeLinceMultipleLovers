@@ -1,54 +1,57 @@
 using HarmonyLib;
-using System;
-using System.Collections.Generic;
-using System.Reflection;
-using System.Reflection.Emit;
 using Sdk;
-using TheEntity;
 using View.TheAction;
 
 namespace LinceMultipleLovers.Patches
 {
     /// <summary>
-    /// QuickSocialView补丁 - 修复社交容量面板显示所有恋人
-    /// 策略：在渲染每个角色前临时修改loverId为当前角色
+    /// QuickSocialView 补丁 - 修复快捷社交面板多恋人显示与话题按钮独立状态。
+    /// 策略：渲染每一行时通过 Prefix/Postfix 作用域临时对齐本行 NPC，
+    /// 渲染完成后立即恢复原 loverId，避免列表渲染把全局 loverId 覆盖成最后一位恋人。
     /// </summary>
     public static class QuickSocialViewPatch
     {
-        /// <summary>
-        /// 修改OnRenderSocial方法 - 临时修改loverId为当前角色
-        /// </summary>
+        public struct RenderState
+        {
+            public bool Pushed;
+            public int SavedLoverId;
+        }
+
         [HarmonyPatch(typeof(QuickSocialView), "OnRenderSocial")]
         [HarmonyPrefix]
-        public static void OnRenderSocial_Prefix(QuickSocialView __instance, UICell _cell)
+        public static void OnRenderSocial_Prefix(QuickSocialView __instance, UICell _cell, out RenderState __state)
         {
-            if (!ModConfig.EnableMultipleLovers.Value)
+            __state = new RenderState { Pushed = false, SavedLoverId = -1 };
+            if (!ModConfig.EnableMultipleLovers.Value || _cell == null || !(_cell.data is int rowNpcId))
                 return;
 
-            // 获取当前NPC ID
-            int num = (int)_cell.data;
-            
-            // 如果这个NPC是恋人之一，临时修改loverId
-            if (LoverIdInterceptor.IsLover(num))
-            {
-                // 如果loverId已锁定，跳过自动切换
-                if (LoverIdInterceptor.LoverIdLocked)
-                    return;
+            LoverInteractionContext.PushNpc(rowNpcId);
+            __state.Pushed = true;
 
-                var loveData = Singleton<RoleMgr>.Ins.GetLoveData();
-                if (loveData != null && loveData.loverId != num)
+            if (LoverIdInterceptor.IsLover(rowNpcId))
+            {
+                var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+                if (loveData != null && loveData.loverId != rowNpcId)
                 {
-                    loveData.loverId = num;
-                    
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        var role = Singleton<RoleMgr>.Ins.GetRole(num);
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[QuickSocialView] 临时修改loverId: {num} ({role?.Name})");
-                    }
+                    __state.SavedLoverId = loveData.loverId;
+                    loveData.loverId = rowNpcId;
                 }
             }
         }
-        
 
+        [HarmonyPatch(typeof(QuickSocialView), "OnRenderSocial")]
+        [HarmonyPostfix]
+        public static void OnRenderSocial_Postfix(RenderState __state)
+        {
+            if (__state.SavedLoverId >= 0)
+            {
+                var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+                if (loveData != null)
+                    loveData.loverId = __state.SavedLoverId;
+            }
+
+            if (__state.Pushed)
+                LoverInteractionContext.PopNpc();
+        }
     }
 }

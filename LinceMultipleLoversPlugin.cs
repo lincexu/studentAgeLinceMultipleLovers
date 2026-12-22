@@ -181,8 +181,17 @@ namespace LinceMultipleLovers
                 if (refreshDataMethod != null)
                 {
                     Harmony.Patch(refreshDataMethod,
-                        prefix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.RefreshData_Prefix)));
+                        prefix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.RefreshData_Prefix)),
+                        postfix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.RefreshData_Postfix)));
                     Log.LogInfo("成功应用RefreshData补丁");
+                }
+
+                var mapRoleOnExitMethod = mapRoleViewType.GetMethod("OnExit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (mapRoleOnExitMethod != null)
+                {
+                    Harmony.Patch(mapRoleOnExitMethod,
+                        postfix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.OnExit_Postfix)));
+                    Log.LogInfo("成功应用MapRoleView.OnExit补丁");
                 }
 
                 // 应用RolePatch
@@ -209,6 +218,7 @@ namespace LinceMultipleLovers
                     try
                     {
                         Harmony.Patch(onCellRenderMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MapRoleViewTopicPatch), nameof(Patches.MapRoleViewTopicPatch.OnCellRender_Prefix)),
                             postfix: new HarmonyMethod(typeof(Patches.MapRoleViewTopicPatch), nameof(Patches.MapRoleViewTopicPatch.OnCellRender_Postfix)));
                         Log.LogInfo("成功应用OnCellRender补丁");
                     }
@@ -220,6 +230,25 @@ namespace LinceMultipleLovers
                 else
                 {
                     Log.LogError("找不到OnCellRender方法");
+                }
+
+                // 应用NpcTopicViewPatch（快捷社交话题弹窗）
+                Log.LogInfo("正在应用NpcTopicView补丁...");
+                var npcTopicViewType = typeof(View.Love.NpcTopicView);
+                var npcTopicOnOpenMethod = npcTopicViewType.GetMethod("OnOpen", BindingFlags.Public | BindingFlags.Instance);
+                if (npcTopicOnOpenMethod != null)
+                {
+                    Harmony.Patch(npcTopicOnOpenMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.NpcTopicViewPatch), nameof(Patches.NpcTopicViewPatch.OnOpen_Prefix)),
+                        postfix: new HarmonyMethod(typeof(Patches.NpcTopicViewPatch), nameof(Patches.NpcTopicViewPatch.OnOpen_Postfix)));
+                    Log.LogInfo("成功应用NpcTopicView.OnOpen补丁");
+                }
+                var baseViewOnCloseMethod = typeof(BaseView).GetMethod("OnClose", BindingFlags.Public | BindingFlags.Instance);
+                if (baseViewOnCloseMethod != null)
+                {
+                    Harmony.Patch(baseViewOnCloseMethod,
+                        postfix: new HarmonyMethod(typeof(Patches.NpcTopicViewPatch), nameof(Patches.NpcTopicViewPatch.BaseView_OnClose_Postfix)));
+                    Log.LogInfo("成功应用BaseView.OnClose补丁(NpcTopicView上下文清理)");
                 }
                 
                 // MapRoleView.OnCellCreate
@@ -420,7 +449,8 @@ namespace LinceMultipleLovers
                     try
                     {
                         Harmony.Patch(onRenderSocialMethod,
-                            prefix: new HarmonyMethod(typeof(Patches.QuickSocialViewPatch), nameof(Patches.QuickSocialViewPatch.OnRenderSocial_Prefix)));
+                            prefix: new HarmonyMethod(typeof(Patches.QuickSocialViewPatch), nameof(Patches.QuickSocialViewPatch.OnRenderSocial_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.QuickSocialViewPatch), nameof(Patches.QuickSocialViewPatch.OnRenderSocial_Postfix)));
                         Log.LogInfo("成功应用QuickSocialView.OnRenderSocial补丁");
                     }
                     catch (Exception ex)
