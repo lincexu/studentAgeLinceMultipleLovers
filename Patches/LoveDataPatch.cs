@@ -283,7 +283,8 @@ namespace LinceMultipleLovers.Patches
         }
 
         /// <summary>
-        /// 修改CanGiveBirthdayGift方法 - 检查多个恋人的生日
+        /// 修改CanGiveBirthdayGift方法 - 只检查当前交互的目标恋人是否过生日，
+        /// 避免A恋人生日时把B恋人也误判为生日状态。
         /// 原逻辑: return this.loverId != 0 && Singleton<RoleMgr>.Ins.GetRole(this.loverId).IsBirthday();
         /// </summary>
         [HarmonyPatch(typeof(LoveData), nameof(LoveData.CanGiveBirthdayGift))]
@@ -293,23 +294,27 @@ namespace LinceMultipleLovers.Patches
             if (!ModConfig.EnableMultipleLovers.Value)
                 return true; // 执行原方法
 
-            // 检查所有恋人的生日
-            var lovers = LoverIdInterceptor.GetAllLoverIds();
-            foreach (var loverId in lovers)
+            int targetNpcId = LoverInteractionContext.CurrentNpcId;
+            if (targetNpcId <= 0)
+                targetNpcId = MapRoleViewTopicPatch.CurrentNpcId;
+            if (targetNpcId <= 0)
+                targetNpcId = __instance.loverId;
+
+            if (targetNpcId <= 0 || !LoverIdInterceptor.IsLover(targetNpcId))
             {
-                Role role = Singleton<RoleMgr>.Ins.GetRole(loverId);
-                if (role != null && role.IsBirthday())
-                {
-                    __result = true;
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[CanGiveBirthdayGift] 恋人 {loverId}({role.Name}) 生日");
-                    }
-                    return false;
-                }
+                __result = false;
+                return false;
             }
 
-            __result = false;
+            Role role = Singleton<RoleMgr>.Ins.GetRole(targetNpcId);
+            __result = role != null && role.IsBirthday();
+
+            if (ModConfig.DebugMode.Value)
+            {
+                LinceMultipleLoversPlugin.Log.LogInfo(
+                    $"[CanGiveBirthdayGift] 目标恋人 {targetNpcId}({role?.Name ?? "null"}) 是否生日: {__result}");
+            }
+
             return false;
         }
 
