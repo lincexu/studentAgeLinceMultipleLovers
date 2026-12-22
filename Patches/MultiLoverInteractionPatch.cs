@@ -110,5 +110,36 @@ namespace LinceMultipleLovers.Patches
                 __instance.btn_unfocus.gameObject.SetActive(false);
             }
         }
+
+        // =====================================================================
+        //  3. KZonePageProfileView 对所有恋人正确显示感情状态
+        // =====================================================================
+
+        public static void KZoneProfile_SetData_Prefix(int _roleId, out int __state)
+        {
+            __state = -1;
+            if (!ModConfig.EnableMultipleLovers.Value || _roleId <= 0)
+                return;
+
+            if (!LoverIdInterceptor.IsLover(_roleId))
+                return;
+
+            var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+            if (loveData != null && loveData.loverId != _roleId)
+            {
+                __state = loveData.loverId;
+                loveData.loverId = _roleId;
+            }
+        }
+
+        public static void KZoneProfile_SetData_Postfix(int __state)
+        {
+            if (__state >= 0)
+            {
+                var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+                if (loveData != null)
+                    loveData.loverId = __state;
+            }
+        }
     }
 }

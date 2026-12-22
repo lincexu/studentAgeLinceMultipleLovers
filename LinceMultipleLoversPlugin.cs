@@ -738,6 +738,15 @@ namespace LinceMultipleLovers
                             postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.DetailSocial_RefreshFocus_Postfix)));
                     }
 
+                    var kzoneProfileType = typeof(View.TheAction.KZonePageProfileView);
+                    var kzoneSetDataMethod = kzoneProfileType.GetMethod("SetData", BindingFlags.Public | BindingFlags.Instance);
+                    if (kzoneSetDataMethod != null)
+                    {
+                        Harmony.Patch(kzoneSetDataMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.KZoneProfile_SetData_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.KZoneProfile_SetData_Postfix)));
+                    }
+
                     Log.LogInfo("成功应用MultiLoverInteraction补丁");
                 }
                 catch (Exception ex)
