@@ -136,30 +136,59 @@ namespace LinceMultipleLovers
                 Destroy(_activeLoverSection.gameObject);
 
             _activeLoverSection = Rect("Settings.ActiveLoverSection", card, 0f, 0f, 1400f, 820f);
-            var loverIds = DebugCommands.GetAllLoverIds();
-            int activeId = DebugCommands.GetActiveLoverId();
-            if (!loverIds.Contains(activeId) && loverIds.Count > 0)
-                activeId = loverIds[0];
-
-            Label("Settings.ActiveTitle", _activeLoverSection, "当前活跃恋人", 720f, 470f, 350f, 34f, 20f, Orange, TextAlignmentOptions.Left);
-            Label("Settings.ActiveHint", _activeLoverSection, "设定你想要恋爱活动互动的恋人角色。", 720f, 505f, 520f, 28f, 14f, Muted, TextAlignmentOptions.Left);
-            var activeName = Label("Settings.ActiveName", _activeLoverSection, "当前活跃恋人：" + GetRoleName(activeId), 720f, 538f, 430f, 38f, 19f, Ink, TextAlignmentOptions.Left);
-            var activeAvatar = Avatar("Settings.ActiveAvatar", _activeLoverSection, activeId, 1210f, 500f, 90f, 90f, null);
-
-            Label("Settings.AllLovers", _activeLoverSection, "选择恋人", 720f, 590f, 350f, 32f, 17f, Muted, TextAlignmentOptions.Left);
-            for (int index = 0; index < loverIds.Count; index++)
-            {
-                int loverId = loverIds[index];
-                float x = 720f + index * 112f;
-                Avatar("Settings.LoverAvatar." + loverId, _activeLoverSection, loverId, x, 620f, 70f, 70f,
-                    () => SelectActiveLover(loverId, activeName, activeAvatar));
-                Label("Settings.LoverName." + loverId, _activeLoverSection, GetRoleName(loverId), x - 10f, 694f, 90f, 22f, 12f, Ink, TextAlignmentOptions.Center);
-            }
             _loverSignature = GetLoverSignature();
+
+            try
+            {
+                if (!IsSaveLoaded())
+                {
+                    Label("Settings.ActiveTitle", _activeLoverSection, "当前活跃恋人", 720f, 470f, 350f, 34f, 20f, Orange, TextAlignmentOptions.Left);
+                    Label("Settings.ActiveHint", _activeLoverSection, "进入游戏存档后可在此切换活跃恋人。", 720f, 505f, 520f, 28f, 14f, Muted, TextAlignmentOptions.Left);
+                    return;
+                }
+
+                var loverIds = DebugCommands.GetAllLoverIds();
+                int activeId = DebugCommands.GetActiveLoverId();
+                if (!loverIds.Contains(activeId) && loverIds.Count > 0)
+                    activeId = loverIds[0];
+
+                Label("Settings.ActiveTitle", _activeLoverSection, "当前活跃恋人", 720f, 470f, 350f, 34f, 20f, Orange, TextAlignmentOptions.Left);
+                Label("Settings.ActiveHint", _activeLoverSection, "设定你想要恋爱活动互动的恋人角色。", 720f, 505f, 520f, 28f, 14f, Muted, TextAlignmentOptions.Left);
+                var activeName = Label("Settings.ActiveName", _activeLoverSection, "当前活跃恋人：" + GetRoleName(activeId), 720f, 538f, 430f, 38f, 19f, Ink, TextAlignmentOptions.Left);
+                var activeAvatar = Avatar("Settings.ActiveAvatar", _activeLoverSection, activeId, 1210f, 500f, 90f, 90f, null);
+
+                Label("Settings.AllLovers", _activeLoverSection, "选择恋人", 720f, 590f, 350f, 32f, 17f, Muted, TextAlignmentOptions.Left);
+                for (int index = 0; index < loverIds.Count; index++)
+                {
+                    int loverId = loverIds[index];
+                    float x = 720f + index * 112f;
+                    Avatar("Settings.LoverAvatar." + loverId, _activeLoverSection, loverId, x, 620f, 70f, 70f,
+                        () => SelectActiveLover(loverId, activeName, activeAvatar));
+                    Label("Settings.LoverName." + loverId, _activeLoverSection, GetRoleName(loverId), x - 10f, 694f, 90f, 22f, 12f, Ink, TextAlignmentOptions.Center);
+                }
+            }
+            catch (Exception ex)
+            {
+                LinceMultipleLoversPlugin.Log?.LogWarning($"构建活跃恋人区域失败（已降级，不影响面板关闭按钮）: {ex.Message}");
+            }
+        }
+
+        private static bool IsSaveLoaded()
+        {
+            try
+            {
+                return Singleton<RoleMgr>.Ins != null && Singleton<RoleMgr>.Ins.GetRole() != null;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static string GetLoverSignature()
         {
+            if (!IsSaveLoaded())
+                return "nosave";
             return DebugCommands.GetActiveLoverId() + ":" + string.Join(",", DebugCommands.GetAllLoverIds());
         }
 
@@ -201,10 +230,19 @@ namespace LinceMultipleLovers
 
         private static void SetAvatar(Image image, int npcId)
         {
-            if (image == null || npcId <= 0 || !Cfg.PersonCfgMap.ContainsKey(npcId))
+            if (image == null || npcId <= 0 || Cfg.PersonCfgMap == null || !Cfg.PersonCfgMap.ContainsKey(npcId))
                 return;
-            var url = Cfg.PersonCfgMap[npcId].GetHeadIcon(GenderDefine.Unknown, 0, -1);
-            new UISprite(image.gameObject, UISpriteSizeType.None).SetTextureUrl(url, true);
+            try
+            {
+                int age = IsSaveLoaded() ? -1 : 0;
+                var url = Cfg.PersonCfgMap[npcId].GetHeadIcon(GenderDefine.Unknown, 0, age);
+                if (!string.IsNullOrEmpty(url))
+                    new UISprite(image.gameObject, UISpriteSizeType.None).SetTextureUrl(url, true);
+            }
+            catch (Exception ex)
+            {
+                LinceMultipleLoversPlugin.Log?.LogWarning($"加载角色头像失败 (npcId={npcId}): {ex.Message}");
+            }
         }
 
         private void AddToggle(Transform parent, string caption, string description, ConfigEntry<bool> setting, float x, float y)
