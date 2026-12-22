@@ -159,6 +159,45 @@ namespace LinceMultipleLovers.Patches
             return false;
         }
 
+        [HarmonyPatch(typeof(LoveData), nameof(LoveData.ForceAddTopic))]
+        [HarmonyPrefix]
+        public static bool ForceAddTopic_Prefix(LoveData __instance, int _id)
+        {
+            if (!ModConfig.EnableMultipleLovers.Value)
+                return true;
+
+            if (Cfg.EvtCfgMap == null || !Cfg.EvtCfgMap.TryGetValue(_id, out var evtCfg) || evtCfg.npc <= 0)
+                return true;
+
+            if (!LoverIdInterceptor.IsLover(evtCfg.npc))
+                return false;
+
+            int npcId = evtCfg.npc;
+            if (!npcTopicsThisRound.TryGetValue(npcId, out var topics) || topics == null || topics.Count == 0)
+            {
+                topics = new List<int> { _id };
+                var enabled = Singleton<CommonEvtMgr>.Ins.GetEnableEvtIds(22, npcId, 0, 3);
+                if (enabled != null)
+                {
+                    foreach (int id in enabled)
+                    {
+                        if (!topics.Contains(id))
+                            topics.Add(id);
+                    }
+                }
+                npcTopicsThisRound[npcId] = topics;
+            }
+            else if (!topics.Contains(_id))
+            {
+                topics.Add(_id);
+            }
+
+            if (ModConfig.DebugMode.Value)
+                LinceMultipleLoversPlugin.Log.LogInfo($"[ForceAddTopic] 为恋人 {npcId} 追加话题 {_id}");
+
+            return false;
+        }
+
         [HarmonyPatch(typeof(LoveData), nameof(LoveData.NewRound))]
         [HarmonyPostfix]
         public static void NewRound_Postfix(LoveData __instance)

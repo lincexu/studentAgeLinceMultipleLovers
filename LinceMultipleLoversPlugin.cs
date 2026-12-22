@@ -174,6 +174,15 @@ namespace LinceMultipleLovers
                     Log.LogInfo("成功应用GetTopics补丁(社交话题)");
                 }
 
+                // ForceAddTopic - 多恋人独立追加话题
+                var forceAddTopicMethod = loveDataType.GetMethod("ForceAddTopic");
+                if (forceAddTopicMethod != null)
+                {
+                    Harmony.Patch(forceAddTopicMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataSocialTopicPatch), nameof(Patches.LoveDataSocialTopicPatch.ForceAddTopic_Prefix)));
+                    Log.LogInfo("成功应用ForceAddTopic补丁");
+                }
+
                 // 应用MapRoleViewPatch
                 Log.LogInfo("正在应用MapRoleView补丁...");
                 var mapRoleViewType = typeof(View.Main.MapRoleView);
