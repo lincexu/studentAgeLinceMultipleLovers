@@ -295,7 +295,7 @@ A: 游戏 1.94 测试分支会同时扫描 `BepInEx/plugins/` 和已启用的创
 
 ### v1.1.0 (2026-12-22)
 
-> 由 [x1renn](https://github.com/x1renn) 维护改进（仓库：[x1renn/studentAgeLinceMultipleLovers](https://github.com/x1renn/studentAgeLinceMultipleLovers)）
+> 由 [x1renn](https://github.com/x1renn) 维护改进（仓库：[x1renn/studentAgeMultipleLovers](https://github.com/x1renn/studentAgeMultipleLovers)）
 
 **一、多恋人交互与串台问题全面修复**
 - **修复多恋人话题串台**：新增 `LoverInteractionContext` 交互上下文与 `NpcTopicViewPatch`，快捷社交与地图交互点击不同恋人的「话题」按钮时，各自精准弹出对应角色的专属话题与冷却状态，不再需要手动切活跃恋人。
