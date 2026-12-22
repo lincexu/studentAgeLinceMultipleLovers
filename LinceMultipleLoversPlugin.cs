@@ -747,6 +747,13 @@ namespace LinceMultipleLovers
                             postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.KZoneProfile_SetData_Postfix)));
                     }
 
+                    var canActionMethod = typeof(ActionData).GetMethod("CanAction", BindingFlags.Public | BindingFlags.Instance);
+                    if (canActionMethod != null)
+                    {
+                        Harmony.Patch(canActionMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.ActionData_CanAction_Prefix)));
+                    }
+
                     Log.LogInfo("成功应用MultiLoverInteraction补丁");
                 }
                 catch (Exception ex)

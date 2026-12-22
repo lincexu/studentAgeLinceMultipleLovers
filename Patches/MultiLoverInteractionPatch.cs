@@ -141,5 +141,43 @@ namespace LinceMultipleLovers.Patches
                     loveData.loverId = __state;
             }
         }
+
+        // =====================================================================
+        //  4. ActionData.CanAction 当前恋人离场时自动切换至其他在场恋人
+        // =====================================================================
+
+        public static void ActionData_CanAction_Prefix(int _actionId)
+        {
+            if (!ModConfig.EnableMultipleLovers.Value || LoverIdInterceptor.LoverIdLocked)
+                return;
+
+            if (Cfg.ActionCfgMap == null || !Cfg.ActionCfgMap.TryGetValue(_actionId, out var cfg) || cfg.type != 3)
+                return;
+
+            var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+            if (loveData == null || loveData.loverId <= 0)
+                return;
+
+            var currentRole = Singleton<RoleMgr>.Ins?.GetRole(loveData.loverId);
+            if (currentRole == null || !currentRole.isLeave)
+                return;
+
+            foreach (int id in LoverIdInterceptor.GetAllLoverIds())
+            {
+                if (id == loveData.loverId)
+                    continue;
+                var candidate = Singleton<RoleMgr>.Ins?.GetRole(id);
+                if (candidate != null && !candidate.isLeave)
+                {
+                    if (ModConfig.DebugMode.Value)
+                    {
+                        LinceMultipleLoversPlugin.Log.LogInfo(
+                            $"[ActionData.CanAction] 当前恋人 {currentRole.Name}({loveData.loverId}) 已离场，自动切换活跃恋人为 {candidate.Name}({id})");
+                    }
+                    loveData.loverId = id;
+                    break;
+                }
+            }
+        }
     }
 }
