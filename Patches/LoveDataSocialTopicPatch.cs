@@ -68,6 +68,13 @@ namespace LinceMultipleLovers.Patches
                 LinceMultipleLoversPlugin.Log.LogInfo("[SocialTopic] 手动重置所有恋人话题冷却");
         }
 
+        public static void OnGameStateReset()
+        {
+            npcSocialTopicCount.Clear();
+            npcTopicsThisRound.Clear();
+            LoverInteractionContext.ClearTransientState();
+        }
+
         [HarmonyPatch(typeof(LoveData), nameof(LoveData.CanSocialTopic))]
         [HarmonyPrefix]
         public static bool CanSocialTopic_Prefix(ref bool __result, LoveData __instance)
