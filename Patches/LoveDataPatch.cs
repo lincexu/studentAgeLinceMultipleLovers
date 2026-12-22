@@ -319,6 +319,43 @@ namespace LinceMultipleLovers.Patches
         }
 
         /// <summary>
+        /// 新回合前缀 - 标记回合亲密度自然衰减阶段，并记录原版已处理的 loverId。
+        /// </summary>
+        public static void NewRound_Prefix(LoveData __instance, out int __state)
+        {
+            __state = __instance.loverId;
+            LoverInteractionContext.IsNewRoundDecay = true;
+        }
+
+        /// <summary>
+        /// 新回合后缀 - 清除衰减标记，并为除原版已提醒的 loverId 之外所有当月过生日的恋人弹出提醒。
+        /// </summary>
+        public static void NewRound_Postfix(LoveData __instance, int __state)
+        {
+            LoverInteractionContext.IsNewRoundDecay = false;
+
+            if (!ModConfig.EnableMultipleLovers.Value)
+                return;
+
+            var lovers = LoverIdInterceptor.GetAllLoverIds();
+            foreach (int loverId in lovers)
+            {
+                if (loverId <= 0 || loverId == __state)
+                    continue;
+
+                Role? role = Singleton<RoleMgr>.Ins?.GetRole(loverId);
+                if (role != null && role.IsBirthday())
+                {
+                    Singleton<TipsMgr>.Ins?.AddNotifyTxt(DescCtrl.GetTxt<string>(1098, role.Name));
+                    if (ModConfig.DebugMode.Value)
+                    {
+                        LinceMultipleLoversPlugin.Log.LogInfo($"[NewRound] 补充恋人生日提醒: {role.Name}({loverId})");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// 修改OnAttrLoveChange方法 - 处理多个恋人的功能开启
         /// 原逻辑: if (this.loverId > 0 && ...) Singleton<FuncMgr>.Ins.OpenFunc(...)
         /// </summary>

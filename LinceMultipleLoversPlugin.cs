@@ -138,13 +138,16 @@ namespace LinceMultipleLovers
                     Log.LogInfo("成功应用GetLoveYear补丁");
                 }
 
-                // NewRound - 由LoveDataSocialTopicPatch处理
+                // NewRound - 处理衰减标记、全员恋人生日提醒与社交话题重置
                 var newRoundMethod = loveDataType.GetMethod("NewRound");
                 if (newRoundMethod != null)
                 {
                     Harmony.Patch(newRoundMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.NewRound_Prefix)),
+                        postfix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.NewRound_Postfix)));
+                    Harmony.Patch(newRoundMethod,
                         postfix: new HarmonyMethod(typeof(Patches.LoveDataSocialTopicPatch), nameof(Patches.LoveDataSocialTopicPatch.NewRound_Postfix)));
-                    Log.LogInfo("成功应用NewRound补丁(社交话题)");
+                    Log.LogInfo("成功应用NewRound补丁(恋人生日提醒与社交话题)");
                 }
 
                 // CanSocialTopic
