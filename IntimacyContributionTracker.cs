@@ -22,7 +22,6 @@ namespace LinceMultipleLovers
         private static readonly Regex JsonEntryRegex = new Regex("\"(\\d+)\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)", RegexOptions.Compiled);
 
         private static string? _pendingLoadSidecarPath;
-        private static bool _loadedFromSidecar;
 
         /// <summary>
         /// 为 true 时跳过 SetAttr(520) 追踪（例如新增第 2+ 位恋人时原版先重置为 5 再恢复原值的过渡过程）。
@@ -38,7 +37,6 @@ namespace LinceMultipleLovers
         {
             Contributions.Clear();
             _pendingLoadSidecarPath = null;
-            _loadedFromSidecar = false;
             SuppressTracking = false;
             FirstLoverBeingSet = 0;
         }
@@ -54,7 +52,6 @@ namespace LinceMultipleLovers
         public static void OnSaveLoaded()
         {
             Contributions.Clear();
-            _loadedFromSidecar = false;
 
             if (!string.IsNullOrEmpty(_pendingLoadSidecarPath) && File.Exists(_pendingLoadSidecarPath))
             {
@@ -69,7 +66,6 @@ namespace LinceMultipleLovers
                             Contributions[npcId] = val;
                         }
                     }
-                    _loadedFromSidecar = Contributions.Count > 0;
                     if (ModConfig.DebugMode.Value)
                     {
                         LinceMultipleLoversPlugin.Log.LogInfo(
@@ -199,20 +195,24 @@ namespace LinceMultipleLovers
             foreach (int id in lovers)
             {
                 float val = Contributions.TryGetValue(id, out float v) ? v : 0f;
-                if (Mathf.Abs(val) < 0.05f)
-                    val = 0f;
+                // 与游戏本体 HtmlTxtUtil.Format 保持一致：向零截断至 1 位小数（避免浮点误差加 0.0001）
+                float display = val >= 0f
+                    ? Mathf.Floor((val + 0.0001f) * 10f) / 10f
+                    : -Mathf.Floor((-val + 0.0001f) * 10f) / 10f;
+                if (Mathf.Abs(display) < 0.05f)
+                    display = 0f;
 
                 string name = GetRoleName(id);
-                string sign = val >= 0f ? "+" : "";
-                parts.Add($"{name} {sign}{val:0.#}");
+                string sign = display >= 0f ? "+" : "";
+                parts.Add($"{name} {sign}{display:0.#}");
             }
 
             return string.Join("、", parts);
         }
 
         /// <summary>
-        /// 若旧存档此前无统计文件但已有总亲密度，则按当前恋人均匀初始化既有总值（首位补齐 0.1 余数），
-        /// 保证各人之和等于当前总亲密度；此后所有新变动均按真实交互归属。
+        /// 为当前恋人补全字典项。中途接入且尚无旁挂统计文件的旧存档直接从 0 起算，不再臆测平分历史亲密度；
+        /// 之后产生的所有新增亲密度（含新档首位恋人初始 +5）均按真实归属精确累计。
         /// </summary>
         private static void EnsureInitializedForCurrentLovers()
         {
@@ -220,34 +220,10 @@ namespace LinceMultipleLovers
             if (lovers.Count == 0)
                 return;
 
-            if (Contributions.Count == 0 && !_loadedFromSidecar)
+            foreach (int id in lovers)
             {
-                float total = Singleton<RoleMgr>.Ins?.GetRole()?.GetAttr(520) ?? 0f;
-                if (Mathf.Abs(total) < 0.0001f)
-                {
-                    foreach (int id in lovers)
-                        Contributions[id] = 0f;
-                }
-                else
-                {
-                    float perLover = Mathf.Floor((total / lovers.Count) * 10f) / 10f;
-                    float assigned = 0f;
-                    for (int i = 0; i < lovers.Count; i++)
-                    {
-                        Contributions[lovers[i]] = perLover;
-                        assigned += perLover;
-                    }
-                    float remainder = Mathf.Round((total - assigned) * 10f) / 10f;
-                    Contributions[lovers[0]] += remainder;
-                }
-            }
-            else
-            {
-                foreach (int id in lovers)
-                {
-                    if (!Contributions.ContainsKey(id))
-                        Contributions[id] = 0f;
-                }
+                if (!Contributions.ContainsKey(id))
+                    Contributions[id] = 0f;
             }
         }
 
@@ -276,30 +252,22 @@ namespace LinceMultipleLovers
 
             if (positiveSum > 0.001f)
             {
+                // 仅从已记录的正向贡献中按比例扣减并保底为 0，避免中途接入旧存档在 0 基数下扣出负数
+                float totalDeduct = Mathf.Min(positiveSum, -negativeDelta);
                 foreach (int id in lovers)
                 {
                     float v = Contributions.TryGetValue(id, out float cur) ? cur : 0f;
                     if (v > 0f)
                     {
-                        Contributions[id] = v + negativeDelta * (v / positiveSum);
+                        Contributions[id] = Mathf.Max(0f, v - totalDeduct * (v / positiveSum));
                     }
-                }
-            }
-            else
-            {
-                float share = negativeDelta / lovers.Count;
-                foreach (int id in lovers)
-                {
-                    if (!Contributions.ContainsKey(id))
-                        Contributions[id] = 0f;
-                    Contributions[id] += share;
                 }
             }
 
             if (ModConfig.DebugMode.Value)
             {
                 LinceMultipleLoversPlugin.Log.LogInfo(
-                    $"[IntimacyTracker] 新回合亲密度衰减 {negativeDelta:0.##} 已按比例分摊至 {lovers.Count} 位恋人");
+                    $"[IntimacyTracker] 新回合亲密度衰减 {negativeDelta:0.##} 已处理 (已追踪正贡献合计 {positiveSum:0.##})");
             }
         }
 
