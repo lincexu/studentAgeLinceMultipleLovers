@@ -754,6 +754,13 @@ namespace LinceMultipleLovers
                             prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.ActionData_CanAction_Prefix)));
                     }
 
+                    var condEndingOnIsMatch = typeof(Condition.ConditionerEnding).GetMethod("OnIsMatch", BindingFlags.Public | BindingFlags.Instance);
+                    if (condEndingOnIsMatch != null)
+                    {
+                        Harmony.Patch(condEndingOnIsMatch,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.ConditionerEnding_OnIsMatch_Prefix)));
+                    }
+
                     Log.LogInfo("成功应用MultiLoverInteraction补丁");
                 }
                 catch (Exception ex)

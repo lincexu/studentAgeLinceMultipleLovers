@@ -12,11 +12,18 @@ namespace LinceMultipleLovers.Patches
     /// <summary>
     /// 补充多恋人交互补丁：
     /// 1. MapSceneView 地图问候：匹配 CheckGreeting 找到的对应恋人，避免非当前 loverId 问候被吞掉。
+    /// 2. DetailSocialView 人物详情：对所有恋人隐藏"取消关注"按钮，避免误点取关破坏关系。
+    /// 3. KZonePageProfileView 空间资料：对所有恋人正确显示"恋爱中"感情状态。
+    /// 4. ActionData.CanAction：当前 loverId 暂时离场(isLeave)时，若还有其他在场恋人则自动切换，避免全体约会锁死。
+    /// 5. ConditionerEnding(subType=16)：使用 HasLover() 判断是否满足恋人融洽度结局条件。
     /// </summary>
     public static class MultiLoverInteractionPatch
     {
         private static readonly FieldInfo? DetailSocialRoleField =
             typeof(DetailSocialView).GetField("role", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        private static readonly FieldInfo? ConditionerEndingId1Field =
+            typeof(ConditionerEnding).GetField("id1", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private static readonly FieldInfo? MapSceneGreetingEvtIdField =
             typeof(MapSceneView).GetField("greetingEvtId", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -178,6 +185,27 @@ namespace LinceMultipleLovers.Patches
                     break;
                 }
             }
+        }
+
+        // =====================================================================
+        //  5. ConditionerEnding (subType=16 恋人融洽度) 多恋人适配
+        // =====================================================================
+
+        public static bool ConditionerEnding_OnIsMatch_Prefix(ConditionerEnding __instance, ref bool __result)
+        {
+            if (!ModConfig.EnableMultipleLovers.Value || __instance.subType != 16)
+                return true;
+
+            var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+            if (loveData == null || !LoverIdInterceptor.HasLover())
+            {
+                __result = false;
+                return false;
+            }
+
+            int targetFix = ConditionerEndingId1Field?.GetValue(__instance) is int v ? v : 0;
+            __result = loveData.fix == targetFix;
+            return false;
         }
     }
 }
