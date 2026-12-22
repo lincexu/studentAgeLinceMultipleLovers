@@ -628,21 +628,8 @@ namespace LinceMultipleLovers
                         Log.LogError("找不到RoleMgr.GetRateType方法");
                     }
 
-                    // 新开局/读档时清空话题静态缓存，防止跨档状态残留
-                    var roleMgrInitMethod = roleMgrType.GetMethod("Init", BindingFlags.Public | BindingFlags.Instance);
-                    if (roleMgrInitMethod != null)
-                    {
-                        Harmony.Patch(roleMgrInitMethod,
-                            postfix: new HarmonyMethod(typeof(Patches.LoveDataSocialTopicPatch), nameof(Patches.LoveDataSocialTopicPatch.OnGameStateReset)));
-                        Log.LogInfo("成功应用RoleMgr.Init话题状态重置补丁");
-                    }
-                    var roleMgrLoadEndMethod = roleMgrType.GetMethod("LoadEnd", BindingFlags.Public | BindingFlags.Instance);
-                    if (roleMgrLoadEndMethod != null)
-                    {
-                        Harmony.Patch(roleMgrLoadEndMethod,
-                            postfix: new HarmonyMethod(typeof(Patches.LoveDataSocialTopicPatch), nameof(Patches.LoveDataSocialTopicPatch.OnGameStateReset)));
-                        Log.LogInfo("成功应用RoleMgr.LoadEnd话题状态重置补丁");
-                    }
+                    // 新开局/读档的话题与亲密度状态重置及恢复由 IntimacyContributionPatch 统一按顺序执行，
+                    // 避免 LoadEnd 多处 Postfix 顺序不确定导致刚恢复的话题状态被二次清空。
                 }
                 catch (Exception ex)
                 {

@@ -1,5 +1,6 @@
 using HarmonyLib;
 using System.Collections.Generic;
+using System.Reflection;
 using Config;
 using Sdk;
 using TheEntity;
@@ -73,6 +74,86 @@ namespace LinceMultipleLovers.Patches
             npcSocialTopicCount.Clear();
             npcTopicsThisRound.Clear();
             LoverInteractionContext.ClearTransientState();
+        }
+
+        public static bool HasAnyTopicState()
+        {
+            return npcSocialTopicCount.Count > 0 || npcTopicsThisRound.Count > 0;
+        }
+
+        public static Dictionary<int, int> ExportTopicCounts()
+        {
+            var copy = new Dictionary<int, int>();
+            foreach (var kv in npcSocialTopicCount)
+            {
+                if (kv.Key > 0 && kv.Value > 0)
+                    copy[kv.Key] = kv.Value;
+            }
+            return copy;
+        }
+
+        public static Dictionary<int, List<int>> ExportTopicsThisRound()
+        {
+            var copy = new Dictionary<int, List<int>>();
+            foreach (var kv in npcTopicsThisRound)
+            {
+                if (kv.Key > 0 && kv.Value != null && kv.Value.Count > 0)
+                    copy[kv.Key] = new List<int>(kv.Value);
+            }
+            return copy;
+        }
+
+        public static void RestoreTopicState(Dictionary<int, int>? counts, Dictionary<int, List<int>>? topics)
+        {
+            npcSocialTopicCount.Clear();
+            npcTopicsThisRound.Clear();
+
+            if (counts != null)
+            {
+                foreach (var kv in counts)
+                {
+                    if (kv.Key > 0 && kv.Value > 0)
+                        npcSocialTopicCount[kv.Key] = kv.Value;
+                }
+            }
+
+            if (topics != null)
+            {
+                foreach (var kv in topics)
+                {
+                    if (kv.Key > 0 && kv.Value != null && kv.Value.Count > 0)
+                        npcTopicsThisRound[kv.Key] = new List<int>(kv.Value);
+                }
+            }
+
+            if (ModConfig.DebugMode.Value)
+            {
+                LinceMultipleLoversPlugin.Log.LogInfo(
+                    $"[SocialTopic] 已从存档恢复话题状态: 已用计数 {npcSocialTopicCount.Count} 人, 话题缓存 {npcTopicsThisRound.Count} 人");
+            }
+        }
+
+        /// <summary>
+        /// 兼容尚无旁挂话题记录的旧档/原版存档：若原版 LoveData 上记录了本回合已聊话题状态，则同步回主恋人缓存。
+        /// </summary>
+        public static void RestoreFromVanillaLoveDataIfNeeded()
+        {
+            var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+            if (loveData == null || loveData.loverId <= 0)
+                return;
+
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var cntField = typeof(LoveData).GetField("socialTopicCntThisRound", flags);
+            if (cntField?.GetValue(loveData) is int cnt && cnt > 0)
+            {
+                npcSocialTopicCount[loveData.loverId] = cnt;
+            }
+
+            var topicsField = typeof(LoveData).GetField("topicsThisRound", flags);
+            if (topicsField?.GetValue(loveData) is List<int> list && list.Count > 0)
+            {
+                npcTopicsThisRound[loveData.loverId] = new List<int>(list);
+            }
         }
 
         [HarmonyPatch(typeof(LoveData), nameof(LoveData.CanSocialTopic))]

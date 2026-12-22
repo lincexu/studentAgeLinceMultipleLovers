@@ -12,14 +12,19 @@ using UnityEngine;
 namespace LinceMultipleLovers
 {
     /// <summary>
-    /// 各恋人亲密度贡献统计器。
-    /// 保持原版亲密度（属性 520）全局共享机制不变，仅统计并持久化每位恋人的累计亲密度贡献。
+    /// 各恋人亲密度贡献统计与多恋人存档旁挂持久化管理器。
+    /// 1. 保持原版亲密度（属性 520）全局共享机制不变，统计并持久化每位恋人的累计亲密度贡献。
+    /// 2. 同步持久化本回合各恋人的话题使用次数与话题列表，确保读档还原真实冷却状态且不跨档残留。
     /// 持久化采用存档同名旁挂 JSON（<存档文件>.lincelove.json），完全不影响原版存档兼容与卸载。
     /// </summary>
     public static class IntimacyContributionTracker
     {
         private static readonly Dictionary<int, float> Contributions = new Dictionary<int, float>();
-        private static readonly Regex JsonEntryRegex = new Regex("\"(\\d+)\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)", RegexOptions.Compiled);
+        private static readonly Regex FloatEntryRegex = new Regex("\"(\\d+)\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)", RegexOptions.Compiled);
+        private static readonly Regex IntEntryRegex = new Regex("\"(\\d+)\"\\s*:\\s*(-?\\d+)", RegexOptions.Compiled);
+        private static readonly Regex TopicRoundRegex = new Regex("\"topicRound\"\\s*:\\s*(-?\\d+)", RegexOptions.Compiled);
+        private static readonly Regex TopicListEntryRegex = new Regex("\"(\\d+)\"\\s*:\\s*\\[([^\\]]*)\\]", RegexOptions.Compiled);
+        private static readonly Regex NumberRegex = new Regex("-?\\d+", RegexOptions.Compiled);
 
         private static string? _pendingLoadSidecarPath;
 
@@ -39,6 +44,7 @@ namespace LinceMultipleLovers
             _pendingLoadSidecarPath = null;
             SuppressTracking = false;
             FirstLoverBeingSet = 0;
+            Patches.LoveDataSocialTopicPatch.OnGameStateReset();
         }
 
         public static void SetPendingLoad(string directory, string filename)
@@ -52,30 +58,57 @@ namespace LinceMultipleLovers
         public static void OnSaveLoaded()
         {
             Contributions.Clear();
+            // 先清空上一档残留的内存话题缓存，再按当前存档的旁挂文件精准恢复
+            Patches.LoveDataSocialTopicPatch.OnGameStateReset();
+
+            bool hasSavedTopicState = false;
 
             if (!string.IsNullOrEmpty(_pendingLoadSidecarPath) && File.Exists(_pendingLoadSidecarPath))
             {
                 try
                 {
                     string json = File.ReadAllText(_pendingLoadSidecarPath, Encoding.UTF8);
-                    foreach (Match match in JsonEntryRegex.Matches(json))
+                    string? intimacyBlock = ExtractObjectBlock(json, "intimacy");
+                    if (intimacyBlock != null)
                     {
-                        if (int.TryParse(match.Groups[1].Value, out int npcId) &&
-                            float.TryParse(match.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float val))
+                        // Format v2: {"version":2,"intimacy":{...},"topicRound":N,"topicCounts":{...},"topics":{...}}
+                        ParseContributions(intimacyBlock);
+
+                        int currentRound = GetCurrentRoundSafe();
+                        Match roundMatch = TopicRoundRegex.Match(json);
+                        int savedRound = roundMatch.Success && int.TryParse(roundMatch.Groups[1].Value, out int parsedRound)
+                            ? parsedRound
+                            : -1;
+
+                        if (savedRound >= 0 && (currentRound < 0 || savedRound == currentRound))
                         {
-                            Contributions[npcId] = val;
+                            var counts = ParseTopicCounts(ExtractObjectBlock(json, "topicCounts"));
+                            var topics = ParseTopics(ExtractObjectBlock(json, "topics"));
+                            Patches.LoveDataSocialTopicPatch.RestoreTopicState(counts, topics);
+                            hasSavedTopicState = true;
                         }
                     }
+                    else
+                    {
+                        // Format v1 兼容: {"101":29.5,"102":38.2}
+                        ParseContributions(json);
+                    }
+
                     if (ModConfig.DebugMode.Value)
                     {
                         LinceMultipleLoversPlugin.Log.LogInfo(
-                            $"[IntimacyTracker] 已加载亲密度贡献记录: {_pendingLoadSidecarPath} ({Contributions.Count}人)");
+                            $"[IntimacyTracker] 已加载旁挂存档记录: {_pendingLoadSidecarPath} (亲密度 {Contributions.Count} 人, 话题状态={(hasSavedTopicState ? "已恢复" : "无")})");
                     }
                 }
                 catch (Exception ex)
                 {
-                    LinceMultipleLoversPlugin.Log.LogWarning($"[IntimacyTracker] 读取亲密度统计失败: {ex.Message}");
+                    LinceMultipleLoversPlugin.Log.LogWarning($"[IntimacyTracker] 读取旁挂存档失败: {ex.Message}");
                 }
+            }
+
+            if (!hasSavedTopicState)
+            {
+                Patches.LoveDataSocialTopicPatch.RestoreFromVanillaLoveDataIfNeeded();
             }
 
             _pendingLoadSidecarPath = null;
@@ -88,9 +121,13 @@ namespace LinceMultipleLovers
                 return;
 
             EnsureInitializedForCurrentLovers();
-            if (Contributions.Count == 0)
+            var topicCounts = Patches.LoveDataSocialTopicPatch.ExportTopicCounts();
+            var topics = Patches.LoveDataSocialTopicPatch.ExportTopicsThisRound();
+
+            if (Contributions.Count == 0 && topicCounts.Count == 0 && topics.Count == 0)
                 return;
 
+            int currentRound = GetCurrentRoundSafe();
             string sidecarPath = GetSidecarPath(directory, filename);
             try
             {
@@ -98,18 +135,41 @@ namespace LinceMultipleLovers
                     Directory.CreateDirectory(directory);
 
                 var sb = new StringBuilder();
-                sb.Append('{');
+                sb.Append("{\"version\":2,\"intimacy\":{");
                 bool first = true;
                 foreach (var kv in Contributions)
                 {
                     if (!first) sb.Append(',');
                     first = false;
+                    float rounded = Mathf.Round(kv.Value * 100f) / 100f;
                     sb.Append('"').Append(kv.Key).Append("\":")
-                      .Append(Mathf.Round(kv.Value * 100f) / 100f is float rounded
-                          ? rounded.ToString("0.##", CultureInfo.InvariantCulture)
-                          : "0");
+                      .Append(rounded.ToString("0.##", CultureInfo.InvariantCulture));
                 }
-                sb.Append('}');
+
+                sb.Append("},\"topicRound\":").Append(currentRound).Append(",\"topicCounts\":{");
+                first = true;
+                foreach (var kv in topicCounts)
+                {
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append('"').Append(kv.Key).Append("\":").Append(kv.Value);
+                }
+
+                sb.Append("},\"topics\":{");
+                first = true;
+                foreach (var kv in topics)
+                {
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append('"').Append(kv.Key).Append("\":[");
+                    for (int i = 0; i < kv.Value.Count; i++)
+                    {
+                        if (i > 0) sb.Append(',');
+                        sb.Append(kv.Value[i]);
+                    }
+                    sb.Append(']');
+                }
+                sb.Append("}}");
 
                 string tmpPath = sidecarPath + ".tmp";
                 File.WriteAllText(tmpPath, sb.ToString(), Encoding.UTF8);
@@ -118,12 +178,80 @@ namespace LinceMultipleLovers
                 File.Move(tmpPath, sidecarPath);
 
                 if (ModConfig.DebugMode.Value)
-                    LinceMultipleLoversPlugin.Log.LogInfo($"[IntimacyTracker] 已保存亲密度贡献记录: {sidecarPath}");
+                {
+                    LinceMultipleLoversPlugin.Log.LogInfo(
+                        $"[IntimacyTracker] 已保存旁挂存档记录: {sidecarPath} (回合 {currentRound}, 已用话题 {topicCounts.Count} 人)");
+                }
             }
             catch (Exception ex)
             {
-                LinceMultipleLoversPlugin.Log.LogWarning($"[IntimacyTracker] 保存亲密度统计失败: {ex.Message}");
+                LinceMultipleLoversPlugin.Log.LogWarning($"[IntimacyTracker] 保存旁挂存档失败: {ex.Message}");
             }
+        }
+
+        private static int GetCurrentRoundSafe()
+        {
+            try { return Singleton<RoundMgr>.Ins?.GetRound() ?? -1; }
+            catch { return -1; }
+        }
+
+        private static string? ExtractObjectBlock(string json, string key)
+        {
+            var match = Regex.Match(json, $"\"{Regex.Escape(key)}\"\\s*:\\s*\\{{([^}}]*)\\}}");
+            return match.Success ? match.Groups[1].Value : null;
+        }
+
+        private static void ParseContributions(string block)
+        {
+            foreach (Match match in FloatEntryRegex.Matches(block))
+            {
+                if (int.TryParse(match.Groups[1].Value, out int npcId) &&
+                    float.TryParse(match.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float val))
+                {
+                    Contributions[npcId] = val;
+                }
+            }
+        }
+
+        private static Dictionary<int, int> ParseTopicCounts(string? block)
+        {
+            var result = new Dictionary<int, int>();
+            if (string.IsNullOrEmpty(block))
+                return result;
+
+            foreach (Match match in IntEntryRegex.Matches(block))
+            {
+                if (int.TryParse(match.Groups[1].Value, out int npcId) &&
+                    int.TryParse(match.Groups[2].Value, out int count) &&
+                    npcId > 0 && count > 0)
+                {
+                    result[npcId] = count;
+                }
+            }
+            return result;
+        }
+
+        private static Dictionary<int, List<int>> ParseTopics(string? block)
+        {
+            var result = new Dictionary<int, List<int>>();
+            if (string.IsNullOrEmpty(block))
+                return result;
+
+            foreach (Match match in TopicListEntryRegex.Matches(block))
+            {
+                if (!int.TryParse(match.Groups[1].Value, out int npcId) || npcId <= 0)
+                    continue;
+
+                var list = new List<int>();
+                foreach (Match numMatch in NumberRegex.Matches(match.Groups[2].Value))
+                {
+                    if (int.TryParse(numMatch.Value, out int evtId) && evtId > 0)
+                        list.Add(evtId);
+                }
+                if (list.Count > 0)
+                    result[npcId] = list;
+            }
+            return result;
         }
 
         public static void EnsureLoverEntry(int npcId)
