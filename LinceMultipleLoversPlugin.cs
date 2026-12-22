@@ -768,7 +768,7 @@ namespace LinceMultipleLovers
                     Log.LogError($"应用MultiLoverInteraction补丁失败: {ex}");
                 }
 
-                // 应用IntimacyContributionPatch - 各恋人亲密度贡献追踪与旁挂存档
+                // 应用IntimacyContributionPatch - 各恋人亲密度贡献追踪、旁挂存档与悬浮框展示
                 Log.LogInfo("正在应用IntimacyContribution补丁...");
                 try
                 {
@@ -842,6 +842,20 @@ namespace LinceMultipleLovers
                     {
                         Harmony.Patch(rmLoadEnd,
                             postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.RoleMgr_LoadEnd_Postfix)));
+                    }
+
+                    var currencyDescMethod = typeof(CurrencyDescHelper).GetMethod("Currency", BindingFlags.Public | BindingFlags.Static);
+                    if (currencyDescMethod != null)
+                    {
+                        Harmony.Patch(currencyDescMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.CurrencyDesc_Postfix)));
+                    }
+
+                    var descRefreshMethod = typeof(View.Common.DescriptionView).GetMethod("RefreshContent", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (descRefreshMethod != null)
+                    {
+                        Harmony.Patch(descRefreshMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.DescriptionView_RefreshContent_Postfix)));
                     }
 
                     Log.LogInfo("成功应用IntimacyContribution补丁");
