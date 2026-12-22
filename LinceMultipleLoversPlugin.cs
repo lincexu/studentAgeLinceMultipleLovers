@@ -120,6 +120,24 @@ namespace LinceMultipleLovers
                     Log.LogInfo("成功应用CanGiveBirthdayGift补丁");
                 }
 
+                // OnAttrLoveChange
+                var onAttrLoveChangeMethod = loveDataType.GetMethod("OnAttrLoveChange");
+                if (onAttrLoveChangeMethod != null)
+                {
+                    Harmony.Patch(onAttrLoveChangeMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.OnAttrLoveChange_Prefix)));
+                    Log.LogInfo("成功应用OnAttrLoveChange补丁");
+                }
+
+                // GetLoveYear
+                var getLoveYearMethod = loveDataType.GetMethod("GetLoveYear");
+                if (getLoveYearMethod != null)
+                {
+                    Harmony.Patch(getLoveYearMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.GetLoveYear_Prefix)));
+                    Log.LogInfo("成功应用GetLoveYear补丁");
+                }
+
                 // NewRound - 由LoveDataSocialTopicPatch处理
                 var newRoundMethod = loveDataType.GetMethod("NewRound");
                 if (newRoundMethod != null)
@@ -435,6 +453,14 @@ namespace LinceMultipleLovers
                 else
                 {
                     Log.LogError("找不到ShareView.RefreshFriend方法");
+                }
+
+                var shareCloseViewMethod = shareViewType.GetMethod("CloseView", BindingFlags.Public | BindingFlags.Instance);
+                if (shareCloseViewMethod != null)
+                {
+                    Harmony.Patch(shareCloseViewMethod,
+                        postfix: new HarmonyMethod(typeof(Patches.ShareViewPatch), nameof(Patches.ShareViewPatch.OnClose_Postfix)));
+                    Log.LogInfo("成功应用ShareView.CloseView补丁");
                 }
 
                 // 应用ActionUnlockPatch - 使用Harmony自动补丁
