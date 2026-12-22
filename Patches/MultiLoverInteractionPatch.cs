@@ -1,0 +1,95 @@
+using System.Reflection;
+using Condition;
+using Config;
+using HarmonyLib;
+using Sdk;
+using TheEntity;
+using View.Main;
+using View.TheAction;
+
+namespace LinceMultipleLovers.Patches
+{
+    /// <summary>
+    /// 补充多恋人交互补丁：
+    /// 1. MapSceneView 地图问候：匹配 CheckGreeting 找到的对应恋人，避免非当前 loverId 问候被吞掉。
+    /// </summary>
+    public static class MultiLoverInteractionPatch
+    {
+        private static readonly FieldInfo? MapSceneGreetingEvtIdField =
+            typeof(MapSceneView).GetField("greetingEvtId", BindingFlags.NonPublic | BindingFlags.Instance);
+
+        // =====================================================================
+        //  1. MapSceneView 地图问候适配
+        // =====================================================================
+
+        public static void MapScene_OnNoEvtHappened_Prefix(out int __state)
+        {
+            __state = -1;
+            if (!ModConfig.EnableMultipleLovers.Value)
+                return;
+
+            var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+            if (loveData != null && LoverIdInterceptor.LoverIdLocked)
+                __state = loveData.loverId;
+        }
+
+        public static void MapScene_OnNoEvtHappened_Postfix(MapSceneView __instance, int __state)
+        {
+            if (!ModConfig.EnableMultipleLovers.Value)
+                return;
+
+            // 若锁定状态下命中了非当前 loverId 的问候，先确保 OnNoEvtHappened 期间生效后再还原
+            if (__state >= 0)
+            {
+                var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+                if (loveData != null && loveData.loverId != __state)
+                    loveData.loverId = __state;
+            }
+        }
+
+        public static void MapScene_OnRenderRole_Prefix(MapSceneView __instance, out int __state)
+        {
+            __state = -1;
+            if (!ModConfig.EnableMultipleLovers.Value)
+                return;
+
+            int greetingLoverId = LoverInteractionContext.GreetingLoverId;
+            if (greetingLoverId <= 0)
+                return;
+
+            int greetingEvtId = MapSceneGreetingEvtIdField?.GetValue(__instance) is int id ? id : 0;
+            if (greetingEvtId <= 0)
+                return;
+
+            var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+            if (loveData != null && loveData.loverId != greetingLoverId)
+            {
+                __state = loveData.loverId;
+                loveData.loverId = greetingLoverId;
+            }
+        }
+
+        public static void MapScene_OnRenderRole_Postfix(int __state)
+        {
+            if (__state >= 0)
+            {
+                var loveData = Singleton<RoleMgr>.Ins?.GetLoveData();
+                if (loveData != null)
+                    loveData.loverId = __state;
+            }
+        }
+
+        public static void MapScene_ShowGreetingEvt_Prefix()
+        {
+            if (LoverInteractionContext.GreetingLoverId > 0)
+            {
+                LoverInteractionContext.EventNpcId = LoverInteractionContext.GreetingLoverId;
+            }
+        }
+
+        public static void MapScene_ShowGreetingEvt_Postfix()
+        {
+            LoverInteractionContext.GreetingLoverId = 0;
+        }
+    }
+}

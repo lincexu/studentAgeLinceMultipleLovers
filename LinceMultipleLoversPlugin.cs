@@ -703,6 +703,40 @@ namespace LinceMultipleLovers
                     Log.LogError($"应用CustomEffectPatch补丁失败: {ex}");
                 }
 
+                // 应用MultiLoverInteractionPatch - 地图问候/详情取关/空间资料/离场约会/结局融洽度
+                Log.LogInfo("正在应用MultiLoverInteraction补丁...");
+                try
+                {
+                    var mapSceneViewType = typeof(View.Main.MapSceneView);
+                    var onNoEvtMethod = mapSceneViewType.GetMethod("OnNoEvtHappened", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (onNoEvtMethod != null)
+                    {
+                        Harmony.Patch(onNoEvtMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnNoEvtHappened_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnNoEvtHappened_Postfix)));
+                    }
+                    var onRenderRoleMethod = mapSceneViewType.GetMethod("OnRenderRole", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (onRenderRoleMethod != null)
+                    {
+                        Harmony.Patch(onRenderRoleMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnRenderRole_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnRenderRole_Postfix)));
+                    }
+                    var showGreetingMethod = mapSceneViewType.GetMethod("ShowGreetingEvt", BindingFlags.Public | BindingFlags.Instance);
+                    if (showGreetingMethod != null)
+                    {
+                        Harmony.Patch(showGreetingMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_ShowGreetingEvt_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_ShowGreetingEvt_Postfix)));
+                    }
+
+                    Log.LogInfo("成功应用MultiLoverInteraction补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用MultiLoverInteraction补丁失败: {ex}");
+                }
+
                 Log.LogInfo("所有补丁应用完成!");
             }
             catch (Exception ex)

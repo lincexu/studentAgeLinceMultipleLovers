@@ -259,8 +259,15 @@ namespace LinceMultipleLovers.Patches
                 return false;
             }
 
-            // 检查是否有任何恋人在当前地图
+            // 检查是否有任何恋人在当前地图（优先检查当前 loverId）
+            LoverInteractionContext.GreetingLoverId = 0;
             var lovers = LoverIdInterceptor.GetAllLoverIds();
+            if (__instance.loverId > 0 && lovers.Contains(__instance.loverId))
+            {
+                lovers.Remove(__instance.loverId);
+                lovers.Insert(0, __instance.loverId);
+            }
+
             foreach (var loverId in lovers)
             {
                 if (Singleton<FuncMgr>.Ins.GetMapData().GetMapByNpc(loverId) == _mapId)
@@ -268,6 +275,13 @@ namespace LinceMultipleLovers.Patches
                     int evtId = Singleton<CommonEvtMgr>.Ins.GetEnableEvtId(21, loverId, _mapId, false);
                     if (evtId > 0)
                     {
+                        LoverInteractionContext.GreetingLoverId = loverId;
+                        if (__instance.loverId != loverId)
+                        {
+                            __instance.loverId = loverId;
+                            if (!LoverIdInterceptor.LoverIdLocked)
+                                LastInteractedLover.SetLastLover(loverId);
+                        }
                         __result = evtId;
                         if (ModConfig.DebugMode.Value)
                         {
