@@ -315,5 +315,25 @@ namespace LinceMultipleLovers.Patches
                 }
             }
         }
+
+        /// <summary>
+        /// 适配 RelationData.IsMatchRelationType(Role, int) 的恋人关系(520)判定。
+        /// 原版 case 520 仅比对 loveData.loverId == _role.id，多恋人场景下非活跃恋人在
+        /// ConditionerRelation([7,0,npcId,520]) 或 EffectorBecomeRelation 中会被误判为非恋人。
+        /// </summary>
+        public static bool IsMatchRelationType_Prefix(Role _role, int _relationType, ref bool __result)
+        {
+            if (!ModConfig.EnableMultipleLovers.Value || _relationType != 520)
+                return true;
+
+            if (!Cfg.OtherRelationCfgMap.ContainsKey(_relationType) || _role == null)
+            {
+                __result = false;
+                return false;
+            }
+
+            __result = LoverIdInterceptor.IsLover(_role.id);
+            return false;
+        }
     }
 }

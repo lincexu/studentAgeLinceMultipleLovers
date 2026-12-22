@@ -452,6 +452,29 @@ namespace LinceMultipleLovers
                     Log.LogError("找不到RelationData.GetRelationship方法");
                 }
 
+                var isMatchRelationTypeMethod = relationDataType.GetMethod("IsMatchRelationType",
+                    BindingFlags.Public | BindingFlags.Instance,
+                    null,
+                    new[] { typeof(TheEntity.Role), typeof(int) },
+                    null);
+                if (isMatchRelationTypeMethod != null)
+                {
+                    try
+                    {
+                        Harmony.Patch(isMatchRelationTypeMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.RelationDataPatch), nameof(Patches.RelationDataPatch.IsMatchRelationType_Prefix)));
+                        Log.LogInfo("成功应用RelationData.IsMatchRelationType补丁");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.LogError($"应用RelationData.IsMatchRelationType补丁失败: {ex}");
+                    }
+                }
+                else
+                {
+                    Log.LogError("找不到RelationData.IsMatchRelationType(Role, int)方法");
+                }
+
                 // 应用QuickSocialViewPatch
                 Log.LogInfo("正在应用QuickSocialView补丁...");
                 var quickSocialViewType = typeof(View.TheAction.QuickSocialView);
