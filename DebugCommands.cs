@@ -187,29 +187,61 @@ namespace LinceMultipleLovers
             BindHotkey();
 
             var keyboard = Keyboard.current;
-            if (keyboard != null)
+            if (keyboard == null)
+                return;
+
+            // 正在捕获快捷键、关于页置顶或游戏控制台打开时，不响应全局快捷键
+            if (ReferenceConfigPanelController.IsCapturingKey ||
+                ReferenceConfigPanelController.JustFinishedCaptureThisFrame ||
+                AboutPanelController.IsOpen ||
+                IsGameConsoleOpen())
+                return;
+
+            if (TryGetConfiguredInputKey(out Key configuredKey) && IsKeyPressedThisFrame(keyboard, configuredKey))
+            {
+                TriggerHotkey(configuredKey);
+                return;
+            }
+
+            // 调试快捷键仅在开启调试日志且未打开配置弹窗时生效，避免与小游戏 F1/F2 及原版 F4 冲突
+            if (ModConfig.DebugMode.Value && !ReferenceConfigPanelController.IsAnyModalOpen)
             {
                 if (keyboard.f1Key.wasPressedThisFrame) DebugCommands.ShowHelp();
                 else if (keyboard.f2Key.wasPressedThisFrame) DebugCommands.ShowStatus();
                 else if (keyboard.f3Key.wasPressedThisFrame) DebugCommands.ForceCurrentNpcAsLover();
                 else if (keyboard.f4Key.wasPressedThisFrame) DebugCommands.CheckConfiguredLovers();
-                else if (IsNativeConfiguredKeyDown()) TriggerHotkey();
-
-                if (keyboard.escapeKey.wasPressedThisFrame)
-                    _panel?.Hide();
-            }
-            else if (IsNativeConfiguredKeyDown())
-            {
-                TriggerHotkey();
             }
         }
 
-        private bool IsNativeConfiguredKeyDown()
+        private static bool TryGetConfiguredInputKey(out Key key)
         {
-            if (ModConfig.ConfigUiHotkey == null ||
-                !Enum.TryParse(ModConfig.ConfigUiHotkey.Value.MainKey.ToString(), true, out Key key))
+            key = Key.None;
+            if (ModConfig.ConfigUiHotkey == null)
                 return false;
-            try { return Control.GetKeyDown(key); }
+
+            string name = ModConfig.ConfigUiHotkey.Value.MainKey.ToString();
+            if (Enum.TryParse(name, true, out key))
+                return true;
+            if (name.StartsWith("Alpha", StringComparison.Ordinal) &&
+                Enum.TryParse("Digit" + name.Substring(5), true, out key))
+                return true;
+            if (name.StartsWith("Keypad", StringComparison.Ordinal) &&
+                Enum.TryParse("Numpad" + name.Substring(6), true, out key))
+                return true;
+            return false;
+        }
+
+        private static bool IsKeyPressedThisFrame(Keyboard keyboard, Key key)
+        {
+            if (key == Key.None)
+                return false;
+            try { return keyboard[key].wasPressedThisFrame; }
+            catch { return false; }
+        }
+
+        private static bool IsGameConsoleOpen()
+        {
+            try { return DebugMgr.IsShowing(); }
             catch { return false; }
         }
 
@@ -242,17 +274,24 @@ namespace LinceMultipleLovers
 
         private void OnHotkey(InputAction.CallbackContext context)
         {
-            TriggerHotkey();
+            if (ReferenceConfigPanelController.IsCapturingKey ||
+                ReferenceConfigPanelController.JustFinishedCaptureThisFrame ||
+                AboutPanelController.IsOpen ||
+                IsGameConsoleOpen())
+                return;
+
+            TryGetConfiguredInputKey(out Key configuredKey);
+            TriggerHotkey(configuredKey);
         }
 
-        private void TriggerHotkey()
+        private void TriggerHotkey(Key triggerKey)
         {
             if (_lastHotkeyFrame == Time.frameCount)
                 return;
             _lastHotkeyFrame = Time.frameCount;
             LinceMultipleLoversPlugin.Log.LogInfo("检测到配置界面快捷键");
             _panel = GetComponent<ReferenceConfigPanelController>();
-            _panel?.Toggle();
+            _panel?.Toggle(triggerKey);
         }
 
         private void OnDestroy()

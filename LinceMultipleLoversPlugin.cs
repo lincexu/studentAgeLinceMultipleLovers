@@ -858,6 +858,44 @@ namespace LinceMultipleLovers
                     Log.LogError($"应用IntimacyContribution补丁失败: {ex}");
                 }
 
+                // 应用ModalInputBlockerPatch - 配置/关于面板打开时屏蔽游戏本体快捷键穿透
+                Log.LogInfo("正在应用ModalInputBlocker补丁...");
+                try
+                {
+                    var controlType = typeof(Control);
+                    var isPhasePrefix = new HarmonyMethod(typeof(Patches.ModalInputBlockerPatch), nameof(Patches.ModalInputBlockerPatch.Control_IsPhase_Prefix));
+                    var getKeyPrefix = new HarmonyMethod(typeof(Patches.ModalInputBlockerPatch), nameof(Patches.ModalInputBlockerPatch.Control_GetKey_Prefix));
+                    var updatePrefix = new HarmonyMethod(typeof(Patches.ModalInputBlockerPatch), nameof(Patches.ModalInputBlockerPatch.Control_Update_Prefix));
+
+                    foreach (string name in new[] { "IsClick", "IsPressing", "IsStartPress" })
+                    {
+                        var method = controlType.GetMethod(name, BindingFlags.Public | BindingFlags.Instance);
+                        if (method != null)
+                            Harmony.Patch(method, prefix: isPhasePrefix);
+                    }
+
+                    foreach (string name in new[] { "GetKeyDown", "GetKey", "GetKeyUp" })
+                    {
+                        var method = controlType.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+                        if (method != null)
+                            Harmony.Patch(method, prefix: getKeyPrefix);
+                    }
+
+                    var anyKeyGetter = controlType.GetProperty("anyKeyDown", BindingFlags.Public | BindingFlags.Static)?.GetGetMethod();
+                    if (anyKeyGetter != null)
+                        Harmony.Patch(anyKeyGetter, prefix: getKeyPrefix);
+
+                    var controlUpdate = controlType.GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (controlUpdate != null)
+                        Harmony.Patch(controlUpdate, prefix: updatePrefix);
+
+                    Log.LogInfo("成功应用ModalInputBlocker补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用ModalInputBlocker补丁失败: {ex}");
+                }
+
                 Log.LogInfo("所有补丁应用完成!");
             }
             catch (Exception ex)

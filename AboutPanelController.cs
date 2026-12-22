@@ -28,6 +28,12 @@ namespace LinceMultipleLovers
         private static readonly Color SecondaryBg = new Color32(237, 224, 198, 255);
         private static readonly Color SecondaryHover = new Color32(227, 209, 175, 255);
 
+        private static bool _isOpen;
+        private static int _escConsumedFrame = -1;
+
+        internal static bool IsOpen => _isOpen;
+        internal static bool ConsumedEscThisFrame => _escConsumedFrame == Time.frameCount;
+
         private GameObject? _canvas;
         private GameObject? _panel;
         private Graphic? _mainMenuButton;
@@ -61,7 +67,10 @@ namespace LinceMultipleLovers
         private void Update()
         {
             if (_panel != null && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-                Close();
+            {
+                _escConsumedFrame = Time.frameCount;
+                Close(Key.Escape);
+            }
 
             bool show = Game.IsMenuOpened();
             if (_mainMenuButton != null)
@@ -74,13 +83,24 @@ namespace LinceMultipleLovers
             if (_font == null) _font = FindFont();
             if (_panel != null) Destroy(_panel);
             _panel = BuildPanel();
+            _isOpen = true;
+            ReferenceConfigPanelController.OnModalOpened();
             if (_mainMenuButton != null) _mainMenuButton.gameObject.SetActive(false);
         }
 
         public void Close()
         {
+            Close(Key.None);
+        }
+
+        private void Close(Key closingKey)
+        {
+            bool wasOpen = _panel != null || _isOpen;
             if (_panel != null) Destroy(_panel);
             _panel = null;
+            _isOpen = false;
+            if (wasOpen)
+                ReferenceConfigPanelController.OnModalClosed(closingKey);
             if (_mainMenuButton != null) _mainMenuButton.gameObject.SetActive(Game.IsMenuOpened());
         }
 
@@ -303,6 +323,11 @@ namespace LinceMultipleLovers
 
         private void OnDestroy()
         {
+            bool wasOpen = _isOpen;
+            _isOpen = false;
+            _panel = null;
+            if (wasOpen)
+                ReferenceConfigPanelController.OnModalClosed();
             if (_canvas != null) Destroy(_canvas);
         }
     }

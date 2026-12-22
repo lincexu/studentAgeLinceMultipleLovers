@@ -21,13 +21,30 @@ namespace LinceMultipleLovers
         private const float DesignHeight = 1080f;
         private const int SortingOrder = 30500;
 
+        private static ReferenceConfigPanelController? _instance;
+        private static bool _configOpen;
+        private static bool _capturingKeyStatic;
+        private static bool _actionMapSuspended;
+        private static bool _releasingInputLock;
+        private static int _captureFinishedFrame = -1;
+        private static int _escConsumedFrame = -1;
+
+        internal static bool IsOpen => _configOpen;
+        internal static bool IsCapturingKey => _capturingKeyStatic;
+        internal static bool JustFinishedCaptureThisFrame => _captureFinishedFrame == Time.frameCount;
+        internal static bool IsAnyModalOpen => _configOpen || AboutPanelController.IsOpen;
+        internal static bool IsGameInputBlocked => IsAnyModalOpen || _releasingInputLock || _escConsumedFrame == Time.frameCount;
+
         private GameObject? _canvasObject;
         private CanvasGroup? _group;
         private TMP_FontAsset? _font;
         private bool _open;
         private bool _capturingKey;
+        private Coroutine? _releaseLockCoroutine;
         private RectTransform? _card;
         private Transform? _activeLoverSection;
+        private ScrollRect? _loverScrollRect;
+        private float _loverScrollNormalized = 1f;
         private string _loverSignature = string.Empty;
 
         // 柔和校园暖纸主题配色
@@ -59,13 +76,20 @@ namespace LinceMultipleLovers
 
         private void Awake()
         {
+            _instance = this;
             _font = FindFont();
         }
 
         private void Update()
         {
-            if (_open && !_capturingKey && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-                Hide();
+            if (_open && !_capturingKey && !AboutPanelController.IsOpen && !AboutPanelController.ConsumedEscThisFrame &&
+                _escConsumedFrame != Time.frameCount &&
+                Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                _escConsumedFrame = Time.frameCount;
+                Hide(Key.Escape);
+                return;
+            }
 
             if (_open && _card != null)
             {
@@ -77,36 +101,134 @@ namespace LinceMultipleLovers
 
         public void Toggle()
         {
+            Toggle(Key.None);
+        }
+
+        public void Toggle(Key triggerKey)
+        {
             if (_canvasObject == null)
                 Build();
 
             if (_canvasObject == null)
                 return;
 
-            _open = !_open;
-            _canvasObject.SetActive(_open);
             if (_open)
             {
-                if (_card != null)
-                {
-                    string signature = GetLoverSignature();
-                    if (signature != _loverSignature)
-                        BuildActiveLoverSection(_card);
-                }
-                Canvas.ForceUpdateCanvases();
+                Hide(triggerKey);
+                return;
             }
-            else
+
+            _open = true;
+            _configOpen = true;
+            OnModalOpened();
+            _canvasObject.SetActive(true);
+            if (_card != null)
             {
-                _capturingKey = false;
+                string signature = GetLoverSignature();
+                if (signature != _loverSignature)
+                    BuildActiveLoverSection(_card);
             }
+            Canvas.ForceUpdateCanvases();
         }
 
         public void Hide()
         {
+            Hide(Key.None);
+        }
+
+        public void Hide(Key closingKey)
+        {
+            bool wasOpen = _open;
             _capturingKey = false;
+            _capturingKeyStatic = false;
             _open = false;
+            _configOpen = false;
             if (_canvasObject != null)
                 _canvasObject.SetActive(false);
+
+            if (wasOpen)
+                OnModalClosed(closingKey);
+        }
+
+        internal static void OnModalOpened()
+        {
+            if (_instance != null && _instance._releaseLockCoroutine != null)
+            {
+                _instance.StopCoroutine(_instance._releaseLockCoroutine);
+                _instance._releaseLockCoroutine = null;
+            }
+            _releasingInputLock = false;
+
+            if (!_actionMapSuspended && !IsGameConsoleOpen())
+            {
+                try
+                {
+                    Control.ToggleActionMap(false);
+                    _actionMapSuspended = true;
+                }
+                catch { }
+            }
+        }
+
+        internal static void OnModalClosed(Key closingKey = Key.None)
+        {
+            if (IsAnyModalOpen)
+                return;
+
+            if (_instance != null && _instance.isActiveAndEnabled)
+            {
+                if (_instance._releaseLockCoroutine != null)
+                    _instance.StopCoroutine(_instance._releaseLockCoroutine);
+                _instance._releaseLockCoroutine = _instance.StartCoroutine(_instance.ReleaseInputLockAfterKeyUp(closingKey));
+            }
+            else
+            {
+                RestoreGameInputImmediate();
+            }
+        }
+
+        private IEnumerator ReleaseInputLockAfterKeyUp(Key closingKey)
+        {
+            _releasingInputLock = true;
+            // 等待至少 1 帧并等待关闭按键松开，避免游戏在 Canceled(松键) 阶段误触发 Esc/Tab/1/2 等原版快捷键
+            yield return null;
+            int guardFrames = 0;
+            while (closingKey != Key.None && guardFrames < 45 && Keyboard.current != null)
+            {
+                bool pressed = false;
+                try { pressed = Keyboard.current[closingKey].isPressed; }
+                catch { break; }
+                if (!pressed)
+                    break;
+                guardFrames++;
+                yield return null;
+            }
+            if (closingKey != Key.None)
+                yield return null;
+
+            _releaseLockCoroutine = null;
+            if (!IsAnyModalOpen)
+                RestoreGameInputImmediate();
+        }
+
+        private static void RestoreGameInputImmediate()
+        {
+            _releasingInputLock = false;
+            if (_actionMapSuspended)
+            {
+                _actionMapSuspended = false;
+                if (!IsGameConsoleOpen())
+                {
+                    try { Control.ToggleActionMap(true); }
+                    catch { }
+                }
+            }
+        }
+
+        private static bool IsGameConsoleOpen()
+        {
+            try { return DebugMgr.IsShowing(); }
+            catch { return false; }
         }
 
         private void Build()
@@ -165,26 +287,26 @@ namespace LinceMultipleLovers
             // 右栏：调试设置 + 快捷键 + 活跃恋人
             Box("Settings.DebugBorder", _card, 693f, 131f, 624f, 604f, PanelBorder, false, 19f);
             Box("Settings.DebugPanel", _card, 694f, 132f, 622f, 602f, PanelBg, false, 18f);
-            Box("Settings.DebugAccent", _card, 712f, 158f, 5f, 24f, Accent, false, 3f);
-            Label("Settings.Debug", _card, "调试与快捷键", 726f, 152f, 560f, 36f, 22f, Accent, TextAlignmentOptions.Left);
+            Box("Settings.DebugAccent", _card, 712f, 152f, 5f, 24f, Accent, false, 3f);
+            Label("Settings.Debug", _card, "调试与快捷键", 726f, 146f, 560f, 34f, 22f, Accent, TextAlignmentOptions.Left);
 
-            AddToggle(_card, "启用调试日志", "在 BepInEx 日志中输出多恋人补丁详情", ModConfig.DebugMode, 718f, 204f, 574f);
+            AddToggle(_card, "启用调试日志", "在 BepInEx 日志中输出多恋人补丁详情", ModConfig.DebugMode, 718f, 188f, 574f, 62f);
 
             // 快捷键行（左右对齐，与提示文案一致）
-            var hotkeyRow = Box("Settings.HotkeyRow", _card, 718f, 286f, 574f, 68f, RowBg, false, 12f).rectTransform;
-            Label("Settings.HotkeyLabel", hotkeyRow, "配置界面快捷键", 18f, 10f, 340f, 26f, 18f, Ink, TextAlignmentOptions.Left);
-            Label("Settings.HotkeyHint", hotkeyRow, "点击右侧按钮后按任意键重新绑定", 18f, 38f, 340f, 22f, 13f, Muted, TextAlignmentOptions.Left);
+            var hotkeyRow = Box("Settings.HotkeyRow", _card, 718f, 260f, 574f, 62f, RowBg, false, 12f).rectTransform;
+            Label("Settings.HotkeyLabel", hotkeyRow, "配置界面快捷键", 18f, 8f, 340f, 24f, 18f, Ink, TextAlignmentOptions.Left);
+            Label("Settings.HotkeyHint", hotkeyRow, "点击右侧按钮后按任意键重新绑定", 18f, 34f, 340f, 20f, 13f, Muted, TextAlignmentOptions.Left);
             var hotkeyBtn = StyledButton("Settings.Hotkey", hotkeyRow, ModConfig.ConfigUiHotkey.Value.MainKey.ToString(),
-                384f, 13f, 172f, 42f, Accent, AccentHover, AccentPress, CreamWhite, 18f, 12f);
+                384f, 11f, 172f, 40f, Accent, AccentHover, AccentPress, CreamWhite, 18f, 12f);
             hotkeyBtn.onClick.AddListener(() =>
             {
                 if (!_capturingKey)
                     StartCoroutine(CaptureHotkey(hotkeyBtn));
             });
 
-            Box("Settings.RightDivider", _card, 718f, 372f, 574f, 2f, DividerColor, false, 1f);
-            Box("Settings.LoverAccent", _card, 712f, 392f, 5f, 24f, Accent, false, 3f);
-            Label("Settings.ActiveSectionTitle", _card, "活跃恋人切换", 726f, 386f, 560f, 36f, 22f, Accent, TextAlignmentOptions.Left);
+            Box("Settings.RightDivider", _card, 718f, 330f, 574f, 2f, DividerColor, false, 1f);
+            Box("Settings.LoverAccent", _card, 712f, 346f, 5f, 24f, Accent, false, 3f);
+            Label("Settings.ActiveSectionTitle", _card, "活跃恋人切换", 726f, 340f, 220f, 34f, 22f, Accent, TextAlignmentOptions.Left);
 
             // 活跃恋人区（带异常保护，任何情况不会阻断底部按钮构建）
             BuildActiveLoverSection(_card);
@@ -211,10 +333,15 @@ namespace LinceMultipleLovers
 
         private void BuildActiveLoverSection(RectTransform card)
         {
+            if (_loverScrollRect != null)
+                _loverScrollNormalized = _loverScrollRect.verticalNormalizedPosition;
+            _loverScrollRect = null;
+
             if (_activeLoverSection != null)
                 Destroy(_activeLoverSection.gameObject);
 
-            _activeLoverSection = Rect("Settings.ActiveLoverSection", card, 718f, 434f, 574f, 286f);
+            // 去掉顶部重复的活跃恋人横幅，仅保留一行简洁说明并将下方 574x324 留给大头像网格
+            _activeLoverSection = Rect("Settings.ActiveLoverSection", card, 718f, 340f, 574f, 386f);
             _loverSignature = GetLoverSignature();
 
             try
@@ -222,18 +349,18 @@ namespace LinceMultipleLovers
                 bool saveLoaded = IsSaveLoaded();
                 if (!saveLoaded)
                 {
-                    var emptyCard = Box("Settings.NoSaveCard", _activeLoverSection, 0f, 8f, 574f, 120f, RowBg, false, 14f);
-                    Label("Settings.NoSaveTitle", emptyCard.rectTransform, "尚未载入游戏存档", 24f, 26f, 526f, 30f, 19f, Ink, TextAlignmentOptions.Center);
-                    Label("Settings.NoSaveHint", emptyCard.rectTransform, "进入存档后可在此查看全部恋人并点击头像切换当前活跃恋人", 24f, 64f, 526f, 26f, 14f, Muted, TextAlignmentOptions.Center);
+                    var emptyCard = Box("Settings.NoSaveCard", _activeLoverSection, 0f, 48f, 574f, 128f, RowBg, false, 14f);
+                    Label("Settings.NoSaveTitle", emptyCard.rectTransform, "尚未载入游戏存档", 24f, 30f, 526f, 30f, 19f, Ink, TextAlignmentOptions.Center);
+                    Label("Settings.NoSaveHint", emptyCard.rectTransform, "进入存档后可在此直接点击恋人头像切换当前活跃恋人", 24f, 68f, 526f, 26f, 14f, Muted, TextAlignmentOptions.Center);
                     return;
                 }
 
                 var loverIds = DebugCommands.GetAllLoverIds();
                 if (loverIds.Count == 0)
                 {
-                    var emptyCard = Box("Settings.NoLoverCard", _activeLoverSection, 0f, 8f, 574f, 120f, RowBg, false, 14f);
-                    Label("Settings.NoLoverTitle", emptyCard.rectTransform, "当前存档暂无恋人", 24f, 26f, 526f, 30f, 19f, Ink, TextAlignmentOptions.Center);
-                    Label("Settings.NoLoverHint", emptyCard.rectTransform, "向心仪角色告白成功后，恋人头像将自动显示在这里", 24f, 64f, 526f, 26f, 14f, Muted, TextAlignmentOptions.Center);
+                    var emptyCard = Box("Settings.NoLoverCard", _activeLoverSection, 0f, 48f, 574f, 128f, RowBg, false, 14f);
+                    Label("Settings.NoLoverTitle", emptyCard.rectTransform, "当前存档暂无恋人", 24f, 30f, 526f, 30f, 19f, Ink, TextAlignmentOptions.Center);
+                    Label("Settings.NoLoverHint", emptyCard.rectTransform, "向心仪角色告白成功后，恋人头像将自动显示在这里", 24f, 68f, 526f, 26f, 14f, Muted, TextAlignmentOptions.Center);
                     return;
                 }
 
@@ -241,41 +368,52 @@ namespace LinceMultipleLovers
                 if (!loverIds.Contains(activeId))
                     activeId = loverIds[0];
 
-                // 顶部：当前活跃恋人摘要卡
-                var banner = Box("Settings.ActiveBanner", _activeLoverSection, 0f, 0f, 574f, 88f, RowBg, false, 14f).rectTransform;
-                Label("Settings.ActiveName", banner, "当前活跃恋人：" + GetRoleName(activeId), 18f, 14f, 440f, 32f, 20f, Ink, TextAlignmentOptions.Left);
-                Label("Settings.ActiveHint", banner, "约会行动默认邀约对象 · 点击下方头像随时切换", 18f, 50f, 440f, 24f, 13f, Muted, TextAlignmentOptions.Left);
+                // 三列大头像卡片：6 人以内 3x2 同屏展示无需翻页；超过 6 人自动开启滚轮与右侧滚动条
+                const int cols = 3;
+                const float viewportTop = 62f;
+                const float viewportHeight = 324f;
+                const float cellH = 157f;
+                const float gapY = 10f;
 
-                var activeFrame = Box("Settings.ActiveAvatarFrame", banner, 482f, 8f, 72f, 72f, Accent, false, 14f);
-                var activeInner = Box("Settings.ActiveAvatarBg", activeFrame.rectTransform, 3f, 3f, 66f, 66f, PanelBg, false, 11f);
-                CreateAvatarImage("Settings.ActiveAvatar", activeInner.rectTransform, activeId, 2f, 2f, 62f, 62f);
+                int totalRows = (loverIds.Count + cols - 1) / cols;
+                bool needsScroll = totalRows > 2;
 
-                // 下方：全部恋人网格（每行最多 5 人，自动换行，最多 10 人不溢出）
-                Label("Settings.AllLoversHint", _activeLoverSection, $"全部恋人（共 {loverIds.Count} 位）", 4f, 98f, 566f, 24f, 14f, Muted, TextAlignmentOptions.Left);
+                // 与左侧「活跃恋人切换」同行右对齐的精简摘要 + 标题下方一行说明
+                string summary = needsScroll
+                    ? $"当前：{GetRoleName(activeId)} · 共 {loverIds.Count} 位（滚轮翻页）"
+                    : $"当前：{GetRoleName(activeId)} · 共 {loverIds.Count} 位";
+                Label("Settings.ActiveSummary", _activeLoverSection, summary, 200f, 5f, 374f, 26f, 14f, Muted, TextAlignmentOptions.Right);
+                Label("Settings.ActiveHint", _activeLoverSection, "约会行动默认邀约对象 · 点击下方头像即时切换", 8f, 35f, 566f, 22f, 13f, Muted, TextAlignmentOptions.Left);
 
-                const int cols = 5;
-                const float cellW = 108f;
-                const float cellH = 84f;
-                const float gapX = 8f;
-                const float gapY = 6f;
-                const float gridTop = 126f;
+                float viewportWidth = needsScroll ? 556f : 574f;
+                float gapX = needsScroll ? 11f : 14f;
+                float cellW = Mathf.Floor((viewportWidth - gapX * (cols - 1)) / cols);
+                float contentHeight = Mathf.Max(viewportHeight, totalRows * cellH + Mathf.Max(0, totalRows - 1) * gapY);
 
-                int maxDisplay = Mathf.Min(loverIds.Count, 10);
-                for (int index = 0; index < maxDisplay; index++)
+                var viewport = Rect("Settings.LoverViewport", _activeLoverSection, 0f, viewportTop, viewportWidth, viewportHeight);
+                viewport.gameObject.AddComponent<RectMask2D>();
+                var viewportHit = viewport.gameObject.AddComponent<Image>();
+                viewportHit.color = new Color(0f, 0f, 0f, 0f);
+                viewportHit.raycastTarget = true;
+
+                var content = Rect("Settings.LoverGridContent", viewport, 0f, 0f, viewportWidth, contentHeight);
+
+                const float frameSize = 120f;
+                for (int index = 0; index < loverIds.Count; index++)
                 {
                     int loverId = loverIds[index];
                     bool isSelected = loverId == activeId;
                     int col = index % cols;
                     int row = index / cols;
                     float x = col * (cellW + gapX);
-                    float y = gridTop + row * (cellH + gapY);
+                    float y = row * (cellH + gapY);
 
                     Color itemBg = isSelected ? AccentSoft : RowBg;
                     Color itemHover = isSelected ? AccentSoft : SecondaryBg;
                     Color frameColor = isSelected ? Accent : PanelBorder;
 
                     // 按钮挂在外框而不是头像本身，避免 ColorBlock 把头像染黄
-                    var cardGraphic = Box("Settings.LoverCard." + loverId, _activeLoverSection, x, y, cellW, cellH, Color.white, true, 12f);
+                    var cardGraphic = Box("Settings.LoverCard." + loverId, content, x, y, cellW, cellH, Color.white, true, 16f);
                     var btn = cardGraphic.gameObject.AddComponent<Button>();
                     btn.targetGraphic = cardGraphic;
                     var cb = btn.colors;
@@ -287,18 +425,80 @@ namespace LinceMultipleLovers
                     btn.colors = cb;
                     btn.onClick.AddListener(() => SelectActiveLover(loverId));
 
-                    var avatarFrame = Box("Settings.LoverFrame." + loverId, cardGraphic.rectTransform, 24f, 5f, 60f, 60f, frameColor, false, 12f);
-                    var avatarInner = Box("Settings.LoverBg." + loverId, avatarFrame.rectTransform, 2f, 2f, 56f, 56f, PanelBg, false, 10f);
-                    CreateAvatarImage("Settings.LoverAvatar." + loverId, avatarInner.rectTransform, loverId, 1f, 1f, 54f, 54f);
+                    // 居中大头像（120x120 边框，内含约 112x112 清晰原色立绘）
+                    float frameX = (cellW - frameSize) * 0.5f;
+                    var avatarFrame = Box("Settings.LoverFrame." + loverId, cardGraphic.rectTransform, frameX, 6f, frameSize, frameSize, frameColor, false, 18f);
+                    float border = isSelected ? 3.5f : 2f;
+                    float innerSize = frameSize - border * 2f;
+                    var avatarInner = Box("Settings.LoverBg." + loverId, avatarFrame.rectTransform, border, border, innerSize, innerSize, PanelBg, false, 15f);
+                    CreateAvatarImage("Settings.LoverAvatar." + loverId, avatarInner.rectTransform, loverId, 1f, 1f, innerSize - 2f, innerSize - 2f);
 
-                    Label("Settings.LoverName." + loverId, cardGraphic.rectTransform, GetRoleName(loverId),
-                        4f, 65f, cellW - 8f, 18f, 13f, isSelected ? AccentPress : Ink, TextAlignmentOptions.Center);
+                    if (isSelected)
+                    {
+                        // 右上角轻巧角标，一眼识别当前活跃恋人且不占额外版面
+                        var badge = Box("Settings.LoverBadge." + loverId, cardGraphic.rectTransform, cellW - 48f, 6f, 42f, 22f, Accent, false, 10f);
+                        Label("Settings.LoverBadgeText." + loverId, badge.rectTransform, "当前", 0f, 0f, 42f, 22f, 12f, CreamWhite, TextAlignmentOptions.Center);
+                    }
+
+                    var nameLabel = Label("Settings.LoverName." + loverId, cardGraphic.rectTransform, GetRoleName(loverId),
+                        8f, 129f, cellW - 16f, 24f, 17f, isSelected ? AccentPress : Ink, TextAlignmentOptions.Center);
+                    nameLabel.enableAutoSizing = true;
+                    nameLabel.fontSizeMin = 13f;
+                    nameLabel.fontSizeMax = 17f;
+                }
+
+                if (needsScroll)
+                {
+                    var scrollRect = viewport.gameObject.AddComponent<ScrollRect>();
+                    scrollRect.viewport = viewport;
+                    scrollRect.content = content;
+                    scrollRect.horizontal = false;
+                    scrollRect.vertical = true;
+                    scrollRect.movementType = ScrollRect.MovementType.Clamped;
+                    scrollRect.inertia = true;
+                    scrollRect.decelerationRate = 0.12f;
+                    scrollRect.scrollSensitivity = 40f;
+
+                    var track = Box("Settings.LoverScrollTrack", _activeLoverSection, 564f, viewportTop, 8f, viewportHeight, DividerColor, true, 4f);
+                    var scrollbar = track.gameObject.AddComponent<Scrollbar>();
+                    scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+                    var slidingArea = new GameObject("SlidingArea", typeof(RectTransform)).GetComponent<RectTransform>();
+                    slidingArea.SetParent(track.transform, false);
+                    slidingArea.anchorMin = Vector2.zero;
+                    slidingArea.anchorMax = Vector2.one;
+                    slidingArea.offsetMin = Vector2.zero;
+                    slidingArea.offsetMax = Vector2.zero;
+
+                    var handleObj = new GameObject("Handle", typeof(RectTransform), typeof(ReferenceRoundedGraphic));
+                    var handleRect = handleObj.GetComponent<RectTransform>();
+                    handleRect.SetParent(slidingArea, false);
+                    handleRect.anchorMin = Vector2.zero;
+                    handleRect.anchorMax = Vector2.one;
+                    handleRect.offsetMin = Vector2.zero;
+                    handleRect.offsetMax = Vector2.zero;
+                    var handleGraphic = handleObj.GetComponent<ReferenceRoundedGraphic>();
+                    handleGraphic.Radius = 4f;
+                    handleGraphic.color = Accent;
+                    handleGraphic.raycastTarget = true;
+
+                    scrollbar.handleRect = handleRect;
+                    scrollbar.targetGraphic = handleGraphic;
+
+                    scrollRect.verticalScrollbar = scrollbar;
+                    scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+                    scrollRect.verticalNormalizedPosition = Mathf.Clamp01(_loverScrollNormalized);
+                    _loverScrollRect = scrollRect;
+                }
+                else
+                {
+                    _loverScrollNormalized = 1f;
                 }
             }
             catch (Exception ex)
             {
                 LinceMultipleLoversPlugin.Log.LogWarning($"[ConfigUI] 构建活跃恋人区域失败，已安全降级: {ex.Message}");
-                var fallback = Box("Settings.FallbackCard", _activeLoverSection, 0f, 8f, 574f, 100f, RowBg, false, 14f);
+                var fallback = Box("Settings.FallbackCard", _activeLoverSection, 0f, 48f, 574f, 100f, RowBg, false, 14f);
                 Label("Settings.FallbackText", fallback.rectTransform, "载入存档后将自动显示恋人列表", 20f, 34f, 534f, 32f, 16f, Muted, TextAlignmentOptions.Center);
             }
         }
@@ -365,15 +565,18 @@ namespace LinceMultipleLovers
             }
         }
 
-        private void AddToggle(Transform parent, string caption, string description, ConfigEntry<bool> setting, float x, float y, float width)
+        private void AddToggle(Transform parent, string caption, string description, ConfigEntry<bool> setting, float x, float y, float width, float height = 68f)
         {
-            var row = Box("Settings.Row." + caption, parent, x, y, width, 68f, RowBg, false, 12f).rectTransform;
-            Label("Settings.Label." + caption, row, caption, 18f, 10f, width - 178f, 26f, 18f, Ink, TextAlignmentOptions.Left);
-            Label("Settings.Description." + caption, row, description, 18f, 38f, width - 178f, 22f, 13f, Muted, TextAlignmentOptions.Left);
+            var row = Box("Settings.Row." + caption, parent, x, y, width, height, RowBg, false, 12f).rectTransform;
+            float titleY = height < 66f ? 8f : 10f;
+            float descY = height < 66f ? 34f : 38f;
+            float btnY = (height - 40f) * 0.5f;
+            Label("Settings.Label." + caption, row, caption, 18f, titleY, width - 178f, 26f, 18f, Ink, TextAlignmentOptions.Left);
+            Label("Settings.Description." + caption, row, description, 18f, descY, width - 178f, 22f, 13f, Muted, TextAlignmentOptions.Left);
 
             var toggleBtn = StyledButton("Settings.Toggle." + caption, row,
                 setting.Value ? "已开启" : "已关闭",
-                width - 146f, 14f, 128f, 40f,
+                width - 146f, btnY, 128f, 40f,
                 setting.Value ? Accent : OffBg,
                 setting.Value ? AccentHover : OffHover,
                 setting.Value ? AccentPress : OffPress,
@@ -418,6 +621,7 @@ namespace LinceMultipleLovers
         private IEnumerator CaptureHotkey(Button button)
         {
             _capturingKey = true;
+            _capturingKeyStatic = true;
             var label = button.GetComponentInChildren<TMP_Text>();
             if (label != null) label.text = "请按键 (Esc取消)";
             yield return null;
@@ -437,6 +641,9 @@ namespace LinceMultipleLovers
                         {
                             if (label != null) label.text = ModConfig.ConfigUiHotkey.Value.MainKey.ToString();
                             _capturingKey = false;
+                            _capturingKeyStatic = false;
+                            _escConsumedFrame = Time.frameCount;
+                            _captureFinishedFrame = Time.frameCount;
                             yield break;
                         }
 
@@ -445,11 +652,14 @@ namespace LinceMultipleLovers
                         LinceMultipleLoversPlugin.Log.LogInfo($"配置快捷键已修改为: {keyCode}");
                         if (label != null) label.text = keyCode.ToString();
                         _capturingKey = false;
+                        _capturingKeyStatic = false;
+                        _captureFinishedFrame = Time.frameCount;
                         yield break;
                     }
                 }
                 yield return null;
             }
+            _capturingKeyStatic = false;
         }
 
         private static bool TryMapKey(Key inputKey, out KeyCode keyCode)
@@ -536,6 +746,13 @@ namespace LinceMultipleLovers
         private void OnDestroy()
         {
             _capturingKey = false;
+            _capturingKeyStatic = false;
+            _open = false;
+            _configOpen = false;
+            if (_instance == this)
+                _instance = null;
+            if (!IsAnyModalOpen)
+                RestoreGameInputImmediate();
             if (_canvasObject != null)
                 Destroy(_canvasObject);
         }
