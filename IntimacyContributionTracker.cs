@@ -44,6 +44,7 @@ namespace LinceMultipleLovers
             _pendingLoadSidecarPath = null;
             SuppressTracking = false;
             FirstLoverBeingSet = 0;
+            StorySingleCheckContext.Reset();
             Patches.LoveDataSocialTopicPatch.OnGameStateReset();
         }
 
@@ -58,6 +59,7 @@ namespace LinceMultipleLovers
         public static void OnSaveLoaded()
         {
             Contributions.Clear();
+            StorySingleCheckContext.Reset();
             // 先清空上一档残留的内存话题缓存，再按当前存档的旁挂文件精准恢复
             Patches.LoveDataSocialTopicPatch.OnGameStateReset();
 

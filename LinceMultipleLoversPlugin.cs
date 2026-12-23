@@ -651,6 +651,7 @@ namespace LinceMultipleLovers
                         Log.LogError("找不到RoleMgr.GetRateType方法");
                     }
 
+
                     // 新开局/读档的话题与亲密度状态重置及恢复由 IntimacyContributionPatch 统一按顺序执行，
                     // 避免 LoadEnd 多处 Postfix 顺序不确定导致刚恢复的话题状态被二次清空。
                 }
@@ -904,6 +905,83 @@ namespace LinceMultipleLovers
                 catch (Exception ex)
                 {
                     Log.LogError($"应用ModalInputBlocker补丁失败: {ex}");
+                }
+
+                // 应用StorySingleCheckPatch - 按当前剧情角色自动隔离单身判定
+                Log.LogInfo("正在应用StorySingleCheck补丁...");
+                try
+                {
+                    var evtMgrType = typeof(CommonEvtMgr);
+                    var getEnableEvtIdMethod = evtMgrType.GetMethod("GetEnableEvtId", BindingFlags.Public | BindingFlags.Instance);
+                    if (getEnableEvtIdMethod != null)
+                    {
+                        Harmony.Patch(getEnableEvtIdMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Postfix)));
+                    }
+
+                    var getEnableEvtIdsMethod = evtMgrType.GetMethod("GetEnableEvtIds", BindingFlags.Public | BindingFlags.Instance);
+                    if (getEnableEvtIdsMethod != null)
+                    {
+                        Harmony.Patch(getEnableEvtIdsMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Postfix)));
+                    }
+
+                    var isMatchCondMethod = evtMgrType.GetMethod("IsMatchCondition",
+                        BindingFlags.Public | BindingFlags.Static,
+                        null,
+                        new[] { typeof(List<List<double>>), typeof(bool) },
+                        null);
+                    if (isMatchCondMethod != null)
+                    {
+                        Harmony.Patch(isMatchCondMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchCondition_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchCondition_Postfix)));
+                    }
+
+                    var showEvtMethod = evtMgrType.GetMethod("ShowEvent", BindingFlags.Public | BindingFlags.Instance);
+                    if (showEvtMethod != null)
+                    {
+                        Harmony.Patch(showEvtMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.ShowEvent_Prefix)));
+                    }
+
+                    var talkOnCloseMethod = typeof(View.Evt.NewTalkView).GetMethod("OnClose", BindingFlags.Public | BindingFlags.Instance);
+                    if (talkOnCloseMethod != null)
+                    {
+                        Harmony.Patch(talkOnCloseMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.NewTalkView_OnClose_Postfix)));
+                    }
+
+                    var getOptionsMethod = evtMgrType.GetMethod("GetOptions", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (getOptionsMethod != null)
+                    {
+                        Harmony.Patch(getOptionsMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetOptions_Postfix)));
+                    }
+
+                    var selectOptionMethod = evtMgrType.GetMethod("SelectOption", BindingFlags.Public | BindingFlags.Instance);
+                    if (selectOptionMethod != null)
+                    {
+                        Harmony.Patch(selectOptionMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.SelectOption_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.SelectOption_Postfix)));
+                    }
+
+                    var isMatchToastMethod = evtMgrType.GetMethod("IsMatchConditionThenToast", BindingFlags.Public | BindingFlags.Static);
+                    if (isMatchToastMethod != null)
+                    {
+                        Harmony.Patch(isMatchToastMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchConditionThenToast_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchConditionThenToast_Postfix)));
+                    }
+
+                    Log.LogInfo("成功应用StorySingleCheck补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用StorySingleCheck补丁失败: {ex}");
                 }
 
                 Log.LogInfo("所有补丁应用完成!");
