@@ -198,15 +198,15 @@ dotnet build -c Release -p:DeployToGame=false
 | RoleMgrPatch               | RoleMgr          | 好友特性倍率(10001)亲密度加成多恋人适配                        |
 | CustomConditionPatch       | CommonEvtMgr     | 自定义条件 5207：恋人数量/身份/顺序判断                        |
 | CustomEffectPatch          | CommonEvtMgr     | 自定义效果 5217/5001：好感/分手/融洽度/时间/年级               |
-| LoveDataSocialTopicPatch   | LoveData         | 分角色恋人话题系统、ForceAddTopic 与跨档缓存清理               |
+| LoveDataSocialTopicPatch   | LoveData         | 分角色恋人话题系统、ForceAddTopic、跨档缓存清理与存档持久化恢复 |
 | MultiLoverInteractionPatch | MapSceneView 等  | 地图问候、详情取关保护、同学空间状态、离场约会切换、结局融洽度 |
-| IntimacyContributionPatch  | Role / SaveMgr   | 各恋人亲密度贡献追踪、旁挂存档与悬浮框展示                     |
+| IntimacyContributionPatch  | Role / SaveMgr   | 各恋人亲密度贡献追踪、旁挂存档（亲密度与话题状态）与悬浮框展示 |
 | ModalInputBlockerPatch     | Control          | 配置与关于弹窗期间屏蔽游戏本体快捷键穿透                       |
 
 ### 8.2 数据存储
 
 - 使用原版 `historyLoverIds` 列表存储所有恋人 ID，兼容原版 `loverId` 字段，恋人关系随原版存档一起保存
-- 各恋人亲密度贡献采用同目录旁挂文件 `<存档文件>.lincelove.json` 保存，不影响原版存档兼容与卸载
+- 各恋人亲密度贡献与本回合各恋人话题状态采用同目录旁挂文件 `<存档文件>.lincelove.json`（v2 格式，向下兼容旧 v1 旁挂）保存，游戏仅扫描原版存档后缀，完全不影响原版存档兼容与卸载
 
 ### 8.3 项目结构
 
@@ -219,14 +219,14 @@ studentAgeLinceMultipleLovers/
 ├── LoverInteractionContext.cs          # 当前交互/事件上下文栈（用于话题、生日、亲密度归属）
 ├── LastInteractedLover.cs              # 最近交互恋人记录
 ├── ActionUnlockContext.cs              # 行动解锁上下文管理
-├── IntimacyContributionTracker.cs      # 各恋人亲密度贡献统计与旁挂 JSON 持久化
+├── IntimacyContributionTracker.cs      # 各恋人亲密度贡献与本回合话题状态旁挂 JSON 持久化
 ├── ReferenceConfigPanelController.cs   # 内置 F7 配置面板 UI 与弹窗输入锁协调
 ├── ReferenceRoundedGraphic.cs          # 多段平滑圆角 uGUI 绘制组件
 ├── AboutPanelController.cs             # 「关于群芳」说明弹窗
 ├── DebugCommands.cs                    # 快捷键监听与调试辅助方法
 ├── Patches/
 │   ├── LoveDataPatch.cs                # 告白、SetLover、生日独立判定、回合初全员生日提醒、问候、恋爱年数
-│   ├── LoveDataSocialTopicPatch.cs     # 分角色独立话题池、ForceAddTopic 与读档/新开局缓存重置
+│   ├── LoveDataSocialTopicPatch.cs     # 分角色独立话题池、ForceAddTopic、读档重置与状态持久化恢复
 │   ├── NpcTopicViewPatch.cs            # 快捷社交话题弹窗目标恋人上下文绑定
 │   ├── QuickSocialViewPatch.cs         # 快捷社交面板多恋人展示与话题按钮绑定
 │   ├── MapRoleViewPatch.cs             # 地图角色交互上下文绑定
@@ -292,6 +292,18 @@ A: 游戏 1.94 测试分支会同时扫描 `BepInEx/plugins/` 和已启用的创
 ---
 
 ## 十一、更新日志
+
+### v1.1.1 (2026-12-23)
+
+> 由 [x1renn](https://github.com/x1renn) 维护改进（仓库：[x1renn/studentAgeMultipleLovers](https://github.com/x1renn/studentAgeMultipleLovers)）
+
+- **修复读档后已聊话题重置为可用的问题**：将每位恋人本回合的已聊话题次数（`topicCounts`）与话题列表（`topics`）连同当前回合号（`topicRound`）一并写入 `<存档文件>.lincelove.json`（升级为向下兼容 v1 的 v2 格式）。
+- **统一读档重置与恢复顺序**：在 `RoleMgr.LoadEnd` 中先清空上一档残留内存缓存，再按所读存档的旁挂文件精准恢复各恋人话题冷却与话题列表；若为无旁挂记录的纯原版旧档，自动回退同步原版 `LoveData.socialTopicCntThisRound`，彻底兼顾防跨档串味与读档不丢冷却。
+- **修复 Esc 暂停菜单「关于群芳」按钮遮挡与穿透**：改用右上角贴边锚点并实时读取 `EntryView.group_top` 边界，将按钮精准定位在右上角原生图标栏正下方一行，彻底避开「更新日志 / CG 相册」图标；限制仅在 `EntryView` 处于最顶层且未打开 F7 配置面板时显示，并补充中文字体延迟刷新保护。
+- **修复 `RelationData.IsMatchRelationType` 恋人条件判定**：适配关系类型 `520` 检查所有恋人而非仅当前活跃 `loverId`，避免依赖 `[7, 0, npcId, 520]` 的事件或关系效果对非活跃恋人失效。
+- 版本号升级至 `1.1.1`。
+
+---
 
 ### v1.1.0 (2026-12-22)
 
