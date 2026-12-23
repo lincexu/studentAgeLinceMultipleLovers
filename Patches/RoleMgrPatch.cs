@@ -1,3 +1,4 @@
+using Config;
 using HarmonyLib;
 using Sdk;
 using System;
@@ -70,6 +71,26 @@ namespace LinceMultipleLovers.Patches
             item = _v * num;
             __result = new ValueTuple<float, float>(item, num);
             return false; // 跳过原版
+        }
+
+        /// <summary>
+        /// 适配 RoleMgr.GetRoleName(..., PersonNameDefine.OnlyLover) 的多恋人专属昵称显示。
+        /// 原版在解析 {5xxx} 动态称呼占位符时仅比对 loveData.loverId == _roleId，
+        /// 导致非当前活跃恋人退回为普通称呼(nicknames[0])；修复后所有恋人均正确显示恋人昵称(nicknames[1])。
+        /// </summary>
+        public static void GetRoleName_Postfix(int _roleId, PersonNameDefine _type, Dictionary<int, PersonCfg>? _personCfgMap, ref string __result)
+        {
+            if (!ModConfig.EnableMultipleLovers.Value || _type != PersonNameDefine.OnlyLover || _roleId <= 0)
+                return;
+
+            var cfgMap = _personCfgMap ?? Cfg.PersonCfgMap;
+            if (cfgMap == null || !cfgMap.TryGetValue(_roleId, out var cfg) || cfg.nicknames == null || cfg.nicknames.Count < 2)
+                return;
+
+            if (LoverIdInterceptor.IsLover(_roleId) && !string.IsNullOrEmpty(cfg.nicknames[1]))
+            {
+                __result = cfg.nicknames[1];
+            }
         }
     }
 }

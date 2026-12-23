@@ -651,6 +651,17 @@ namespace LinceMultipleLovers
                         Log.LogError("找不到RoleMgr.GetRateType方法");
                     }
 
+                    var getRoleNameMethod = roleMgrType.GetMethod("GetRoleName", BindingFlags.Public | BindingFlags.Static);
+                    if (getRoleNameMethod != null)
+                    {
+                        Harmony.Patch(getRoleNameMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.RoleMgrPatch), nameof(Patches.RoleMgrPatch.GetRoleName_Postfix)));
+                        Log.LogInfo("成功应用RoleMgr.GetRoleName补丁(恋人专属昵称)");
+                    }
+                    else
+                    {
+                        Log.LogError("找不到RoleMgr.GetRoleName方法");
+                    }
 
                     // 新开局/读档的话题与亲密度状态重置及恢复由 IntimacyContributionPatch 统一按顺序执行，
                     // 避免 LoadEnd 多处 Postfix 顺序不确定导致刚恢复的话题状态被二次清空。
