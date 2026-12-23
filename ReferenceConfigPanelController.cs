@@ -233,8 +233,12 @@ namespace LinceMultipleLovers
 
         private void Build()
         {
-            if (_font == null)
-                _font = FindFont();
+            if (!IsPreferredFont(_font))
+            {
+                var found = FindFont();
+                if (found != null)
+                    _font = found;
+            }
 
             _canvasObject = new GameObject("LinceMultipleLovers.ReferenceSettings",
                 typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -680,11 +684,16 @@ namespace LinceMultipleLovers
             return false;
         }
 
+        private static bool IsPreferredFont(TMP_FontAsset? font)
+        {
+            return font != null && (font.name.Contains("SourceHan") || font.name.Contains("Chinese"));
+        }
+
         private static TMP_FontAsset? FindFont()
         {
             var fonts = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
             foreach (var font in fonts)
-                if (font != null && (font.name.Contains("SourceHan") || font.name.Contains("Chinese")))
+                if (IsPreferredFont(font))
                     return font;
             return fonts.Length > 0 ? fonts[0] : null;
         }

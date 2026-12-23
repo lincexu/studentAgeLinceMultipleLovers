@@ -1,10 +1,12 @@
 using System.IO;
 using BepInEx;
+using Sdk;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using View.Main;
 
 namespace LinceMultipleLovers
 {
@@ -37,7 +39,9 @@ namespace LinceMultipleLovers
         private GameObject? _canvas;
         private GameObject? _panel;
         private Graphic? _mainMenuButton;
+        private TMP_Text? _mainMenuButtonLabel;
         private TMP_FontAsset? _font;
+        private readonly Vector3[] _cornerBuffer = new Vector3[4];
 
         private void Awake()
         {
@@ -72,15 +76,23 @@ namespace LinceMultipleLovers
                 Close(Key.Escape);
             }
 
-            bool show = Game.IsMenuOpened();
+            bool show = ShouldShowMenuButton();
             if (_mainMenuButton != null)
-                _mainMenuButton.gameObject.SetActive(show && _panel == null);
+            {
+                if (show)
+                {
+                    EnsureChineseFont();
+                    PositionMainMenuButton();
+                }
+                if (_mainMenuButton.gameObject.activeSelf != show)
+                    _mainMenuButton.gameObject.SetActive(show);
+            }
         }
 
         public void Open()
         {
             if (_canvas == null) BuildCanvas();
-            if (_font == null) _font = FindFont();
+            EnsureChineseFont();
             if (_panel != null) Destroy(_panel);
             _panel = BuildPanel();
             _isOpen = true;
@@ -101,7 +113,112 @@ namespace LinceMultipleLovers
             _isOpen = false;
             if (wasOpen)
                 ReferenceConfigPanelController.OnModalClosed(closingKey);
-            if (_mainMenuButton != null) _mainMenuButton.gameObject.SetActive(Game.IsMenuOpened());
+            if (_mainMenuButton != null)
+            {
+                bool show = ShouldShowMenuButton();
+                if (show)
+                {
+                    EnsureChineseFont();
+                    PositionMainMenuButton();
+                }
+                _mainMenuButton.gameObject.SetActive(show);
+            }
+        }
+
+        private void PositionMainMenuButton()
+        {
+            if (_mainMenuButton == null || _canvas == null)
+                return;
+
+            var btnRect = _mainMenuButton.rectTransform;
+            btnRect.anchorMin = new Vector2(1f, 1f);
+            btnRect.anchorMax = new Vector2(1f, 1f);
+            btnRect.pivot = new Vector2(1f, 1f);
+
+            try
+            {
+                var entryView = UIMgr.GetOpeningView<EntryView>();
+                var canvasRect = _canvas.transform as RectTransform;
+                if (entryView != null && entryView.group_top != null && canvasRect != null)
+                {
+                    var gameCanvas = UIMgr.Canvas;
+                    var cam = (gameCanvas != null && gameCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
+                        ? gameCanvas.worldCamera
+                        : null;
+
+                    float minY = float.MaxValue;
+                    float maxX = float.MinValue;
+                    bool found = false;
+
+                    void Accumulate(RectTransform? rt)
+                    {
+                        if (rt == null || !rt.gameObject.activeInHierarchy)
+                            return;
+                        rt.GetWorldCorners(_cornerBuffer);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            Vector2 sp = RectTransformUtility.WorldToScreenPoint(cam, _cornerBuffer[i]);
+                            if (sp.y < minY) minY = sp.y;
+                            if (sp.x > maxX) maxX = sp.x;
+                            found = true;
+                        }
+                    }
+
+                    Accumulate(entryView.group_top);
+                    var graphics = entryView.group_top.GetComponentsInChildren<Graphic>(false);
+                    for (int i = 0; i < graphics.Length; i++)
+                    {
+                        if (graphics[i] != null)
+                            Accumulate(graphics[i].rectTransform);
+                    }
+
+                    if (found &&
+                        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, new Vector2(maxX, minY), null, out var localPoint))
+                    {
+                        Rect r = canvasRect.rect;
+                        float xFromRight = Mathf.Min(localPoint.x - r.xMax, -16f);
+                        float yFromTop = localPoint.y - r.yMax - 14f;
+                        btnRect.anchoredPosition = new Vector2(xFromRight, yFromTop);
+                        return;
+                    }
+                }
+            }
+            catch
+            {
+                // 回退到固定安全偏移
+            }
+
+            btnRect.anchoredPosition = new Vector2(-28f, -184f);
+        }
+
+        private bool ShouldShowMenuButton()
+        {
+            if (_panel != null || ReferenceConfigPanelController.IsOpen)
+                return false;
+
+            try
+            {
+                if (!Game.IsMenuOpened())
+                    return false;
+                return UIMgr.GetTopView() is EntryView;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void EnsureChineseFont()
+        {
+            if (!IsPreferredFont(_font))
+            {
+                var found = FindFont();
+                if (found != null)
+                    _font = found;
+            }
+
+            if (_mainMenuButtonLabel != null && _font != null && _mainMenuButtonLabel.font != _font)
+                _mainMenuButtonLabel.font = _font;
         }
 
         private void BuildCanvas()
@@ -121,8 +238,14 @@ namespace LinceMultipleLovers
             scaler.referenceResolution = new Vector2(Width, Height);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
+            // 贴右上角锚点，运行时动态对齐至 Esc 菜单右上角原生功能图标栏正下方一行，适配各种分辨率与宽高比
             _mainMenuButton = MakeRoundedButton("About.MainMenuButton", _canvas.transform, "关于群芳",
-                new Vector2(730f, 440f), new Vector2(168f, 52f), Accent, AccentHover, CreamWhite, Open, 14f);
+                Vector2.zero, new Vector2(152f, 44f), Accent, AccentHover, CreamWhite, Open, 12f, 16f, out _mainMenuButtonLabel);
+            var btnRect = _mainMenuButton.rectTransform;
+            btnRect.anchorMin = new Vector2(1f, 1f);
+            btnRect.anchorMax = new Vector2(1f, 1f);
+            btnRect.pivot = new Vector2(1f, 1f);
+            btnRect.anchoredPosition = new Vector2(-28f, -184f);
             _mainMenuButton.gameObject.SetActive(false);
         }
 
@@ -251,11 +374,16 @@ namespace LinceMultipleLovers
                    "- 重构 F7 配置界面 UI，修复主菜单打开崩溃及旧输入系统每帧异常。";
         }
 
+        private static bool IsPreferredFont(TMP_FontAsset? font)
+        {
+            return font != null && (font.name.Contains("SourceHan") || font.name.Contains("Chinese"));
+        }
+
         private static TMP_FontAsset? FindFont()
         {
             var fonts = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
             foreach (var font in fonts)
-                if (font != null && (font.name.Contains("SourceHan") || font.name.Contains("Chinese")))
+                if (IsPreferredFont(font))
                     return font;
             return fonts.Length > 0 ? fonts[0] : null;
         }
@@ -289,6 +417,12 @@ namespace LinceMultipleLovers
         private ReferenceRoundedGraphic MakeRoundedButton(string name, Transform parent, string caption, Vector2 position, Vector2 size,
             Color normalColor, Color hoverColor, Color textColor, UnityAction action, float radius)
         {
+            return MakeRoundedButton(name, parent, caption, position, size, normalColor, hoverColor, textColor, action, radius, 17f, out _);
+        }
+
+        private ReferenceRoundedGraphic MakeRoundedButton(string name, Transform parent, string caption, Vector2 position, Vector2 size,
+            Color normalColor, Color hoverColor, Color textColor, UnityAction action, float radius, float fontSize, out TMP_Text label)
+        {
             var graphic = MakeRoundedBox(name, parent, Color.white, position, size, radius, true);
             var button = graphic.gameObject.AddComponent<Button>();
             button.targetGraphic = graphic;
@@ -300,7 +434,7 @@ namespace LinceMultipleLovers
             colors.fadeDuration = 0.08f;
             button.colors = colors;
             button.onClick.AddListener(action);
-            MakeTmp(graphic.transform, caption, 17f, textColor, TextAlignmentOptions.Center, Vector2.zero, size);
+            label = MakeTmp(graphic.transform, caption, fontSize, textColor, TextAlignmentOptions.Center, Vector2.zero, size);
             return graphic;
         }
 
