@@ -46,6 +46,7 @@ namespace LinceMultipleLovers
         private ScrollRect? _loverScrollRect;
         private float _loverScrollNormalized = 1f;
         private string _loverSignature = string.Empty;
+        private Action? _refreshAllowLoveActivityRow;
 
         // 柔和校园暖纸主题配色
         private static readonly Color BackdropColor = new Color32(34, 24, 18, 178);
@@ -122,6 +123,7 @@ namespace LinceMultipleLovers
             _configOpen = true;
             OnModalOpened();
             _canvasObject.SetActive(true);
+            _refreshAllowLoveActivityRow?.Invoke();
             if (_card != null)
             {
                 string signature = GetLoverSignature();
@@ -275,18 +277,37 @@ namespace LinceMultipleLovers
             Label("Settings.Subtitle", _card, "所有开关修改后实时生效并自动保存至 cfg 配置文件", 44f, 76f, 1272f, 26f, 16f, Muted, TextAlignmentOptions.Center);
             Box("Settings.HeaderDivider", _card, 44f, 114f, 1272f, 2f, DividerColor, false, 1f);
 
-            // 左栏：通用设置
+            // 左栏：核心功能 + 特殊结局/调试分组
             Box("Settings.GeneralBorder", _card, 43f, 131f, 624f, 604f, PanelBorder, false, 19f);
             Box("Settings.GeneralPanel", _card, 44f, 132f, 622f, 602f, PanelBg, false, 18f);
-            Box("Settings.GeneralAccent", _card, 62f, 158f, 5f, 24f, Accent, false, 3f);
-            Label("Settings.General", _card, "通用设置", 76f, 152f, 560f, 36f, 22f, Accent, TextAlignmentOptions.Left);
 
-            AddToggle(_card, "启用多恋人功能", "总开关，允许同时拥有多个恋人", ModConfig.EnableMultipleLovers, 68f, 204f, 574f);
-            AddToggle(_card, "绕过单身检查", "已有恋人时仍允许向其他角色告白", ModConfig.BypassSingleCheck, 68f, 286f, 574f);
-            AddToggle(_card, "主角始终判定为单身", "强制通过单身条件（结局相亲/调试用）", ModConfig.AlwaysSingleCheck, 68f, 368f, 574f);
-            AddToggle(_card, "允许恋爱活动", "开启强制单身时仍允许解锁恋爱约会", ModConfig.AllowLoveActivity, 68f, 450f, 574f);
-            AddToggle(_card, "强制无恋爱经历", "恋爱经历条件 [11,3] 始终判定为未发生", ModConfig.ForceNoLoveHistory, 68f, 532f, 574f);
-            AddToggle(_card, "锁定当前恋人", "阻止交互时自动切换全局活跃恋人", ModConfig.LockLoverId, 68f, 614f, 574f);
+            // 分组 1：核心功能（日常推荐保持）
+            Box("Settings.CoreAccent", _card, 62f, 154f, 5f, 22f, Accent, false, 3f);
+            Label("Settings.CoreTitle", _card, "核心功能", 76f, 148f, 240f, 34f, 21f, Accent, TextAlignmentOptions.Left);
+            Label("Settings.CoreHint", _card, "日常多恋人游玩主要设置", 320f, 155f, 322f, 22f, 13f, Muted, TextAlignmentOptions.Right);
+
+            AddToggle(_card, "启用多恋人功能", "总开关，允许同时拥有多个恋人", ModConfig.EnableMultipleLovers, 68f, 190f, 574f, 66f);
+            AddToggle(_card, "绕过单身检查", "允许继续告白，并按当前剧情角色自动隔离单身判定", ModConfig.BypassSingleCheck, 68f, 266f, 574f, 66f);
+            AddToggle(_card, "锁定当前恋人", "固定约会与毕业陪伴对象，不被地图交互切走", ModConfig.LockLoverId, 68f, 342f, 574f, 66f);
+
+            // 分组分隔线
+            Box("Settings.LeftDivider", _card, 68f, 424f, 574f, 2f, DividerColor, false, 1f);
+
+            // 分组 2：特殊结局 / 调试（日常建议全部关闭）
+            Box("Settings.SpecialAccent", _card, 62f, 442f, 5f, 22f, Muted, false, 3f);
+            Label("Settings.SpecialTitle", _card, "特殊结局 / 调试", 76f, 436f, 260f, 34f, 20f, Ink, TextAlignmentOptions.Left);
+            Label("Settings.SpecialHint", _card, "仅刷单身/相亲结局用 · 日常建议全关", 320f, 443f, 322f, 22f, 13f, Muted, TextAlignmentOptions.Right);
+
+            AddToggle(_card, "主角始终判定为单身", "全局强制按单身判定（含毕业单身/催婚结局）", ModConfig.AlwaysSingleCheck, 68f, 478f, 574f, 66f,
+                onChanged: () => _refreshAllowLoveActivityRow?.Invoke());
+            AddDependentToggle(_card, "允许恋爱活动",
+                "强制单身期间豁免 5 项恋爱约会行动解锁",
+                "仅开启「主角始终判定为单身」时生效",
+                ModConfig.AllowLoveActivity,
+                () => ModConfig.AlwaysSingleCheck.Value,
+                68f, 554f, 574f, 66f,
+                out _refreshAllowLoveActivityRow);
+            AddToggle(_card, "强制无恋爱经历", "条件 [11,3] 判真，用于毕业刷冯馨月/涂嘉城相亲", ModConfig.ForceNoLoveHistory, 68f, 630f, 574f, 66f);
 
             // 右栏：调试设置 + 快捷键 + 活跃恋人
             Box("Settings.DebugBorder", _card, 693f, 131f, 624f, 604f, PanelBorder, false, 19f);
@@ -569,11 +590,11 @@ namespace LinceMultipleLovers
             }
         }
 
-        private void AddToggle(Transform parent, string caption, string description, ConfigEntry<bool> setting, float x, float y, float width, float height = 68f)
+        private void AddToggle(Transform parent, string caption, string description, ConfigEntry<bool> setting, float x, float y, float width, float height = 68f, Action? onChanged = null)
         {
             var row = Box("Settings.Row." + caption, parent, x, y, width, height, RowBg, false, 12f).rectTransform;
-            float titleY = height < 66f ? 8f : 10f;
-            float descY = height < 66f ? 34f : 38f;
+            float titleY = height <= 66f ? 8f : 10f;
+            float descY = height <= 66f ? 35f : 38f;
             float btnY = (height - 40f) * 0.5f;
             Label("Settings.Label." + caption, row, caption, 18f, titleY, width - 178f, 26f, 18f, Ink, TextAlignmentOptions.Left);
             Label("Settings.Description." + caption, row, description, 18f, descY, width - 178f, 22f, 13f, Muted, TextAlignmentOptions.Left);
@@ -595,7 +616,62 @@ namespace LinceMultipleLovers
                 setting.Value = !setting.Value;
                 ModConfig.Save();
                 ApplyToggleVisual(toggleBtn, graphic, label, setting.Value);
+                onChanged?.Invoke();
             });
+        }
+
+        private void AddDependentToggle(Transform parent, string caption, string activeDesc, string inactiveDesc,
+            ConfigEntry<bool> setting, Func<bool> isActivePredicate, float x, float y, float width, float height, out Action refreshAction)
+        {
+            var row = Box("Settings.Row." + caption, parent, x, y, width, height, RowBg, false, 12f).rectTransform;
+            var rowGroup = row.gameObject.AddComponent<CanvasGroup>();
+            float titleY = height <= 66f ? 8f : 10f;
+            float descY = height <= 66f ? 35f : 38f;
+            float btnY = (height - 40f) * 0.5f;
+            Label("Settings.Label." + caption, row, caption, 18f, titleY, width - 178f, 26f, 18f, Ink, TextAlignmentOptions.Left);
+            var descLabel = Label("Settings.Description." + caption, row, activeDesc, 18f, descY, width - 178f, 22f, 13f, Muted, TextAlignmentOptions.Left);
+
+            var toggleBtn = StyledButton("Settings.Toggle." + caption, row,
+                setting.Value ? "已开启" : "已关闭",
+                width - 146f, btnY, 128f, 40f,
+                setting.Value ? Accent : OffBg,
+                setting.Value ? AccentHover : OffHover,
+                setting.Value ? AccentPress : OffPress,
+                setting.Value ? CreamWhite : OffText,
+                16f, 12f);
+
+            var graphic = toggleBtn.targetGraphic;
+            var label = toggleBtn.GetComponentInChildren<TMP_Text>();
+
+            Action refresh = () =>
+            {
+                bool active = isActivePredicate();
+                rowGroup.alpha = active ? 1f : 0.54f;
+                toggleBtn.interactable = active;
+                descLabel.text = active ? activeDesc : inactiveDesc;
+                if (active)
+                {
+                    ApplyToggleVisual(toggleBtn, graphic, label, setting.Value);
+                }
+                else
+                {
+                    ApplyToggleVisual(toggleBtn, graphic, label, false);
+                    if (label != null)
+                        label.text = "未生效";
+                }
+            };
+
+            toggleBtn.onClick.AddListener(() =>
+            {
+                if (!isActivePredicate())
+                    return;
+                setting.Value = !setting.Value;
+                ModConfig.Save();
+                refresh();
+            });
+
+            refresh();
+            refreshAction = refresh;
         }
 
         private static void ApplyToggleVisual(Button button, Graphic? graphic, TMP_Text? label, bool isOn)
