@@ -120,13 +120,34 @@ namespace LinceMultipleLovers
                     Log.LogInfo("成功应用CanGiveBirthdayGift补丁");
                 }
 
-                // NewRound - 由LoveDataSocialTopicPatch处理
+                // OnAttrLoveChange
+                var onAttrLoveChangeMethod = loveDataType.GetMethod("OnAttrLoveChange");
+                if (onAttrLoveChangeMethod != null)
+                {
+                    Harmony.Patch(onAttrLoveChangeMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.OnAttrLoveChange_Prefix)));
+                    Log.LogInfo("成功应用OnAttrLoveChange补丁");
+                }
+
+                // GetLoveYear
+                var getLoveYearMethod = loveDataType.GetMethod("GetLoveYear");
+                if (getLoveYearMethod != null)
+                {
+                    Harmony.Patch(getLoveYearMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.GetLoveYear_Prefix)));
+                    Log.LogInfo("成功应用GetLoveYear补丁");
+                }
+
+                // NewRound - 处理衰减标记、全员恋人生日提醒与社交话题重置
                 var newRoundMethod = loveDataType.GetMethod("NewRound");
                 if (newRoundMethod != null)
                 {
                     Harmony.Patch(newRoundMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.NewRound_Prefix)),
+                        postfix: new HarmonyMethod(typeof(Patches.LoveDataPatch), nameof(Patches.LoveDataPatch.NewRound_Postfix)));
+                    Harmony.Patch(newRoundMethod,
                         postfix: new HarmonyMethod(typeof(Patches.LoveDataSocialTopicPatch), nameof(Patches.LoveDataSocialTopicPatch.NewRound_Postfix)));
-                    Log.LogInfo("成功应用NewRound补丁(社交话题)");
+                    Log.LogInfo("成功应用NewRound补丁(恋人生日提醒与社交话题)");
                 }
 
                 // CanSocialTopic
@@ -156,6 +177,15 @@ namespace LinceMultipleLovers
                     Log.LogInfo("成功应用GetTopics补丁(社交话题)");
                 }
 
+                // ForceAddTopic - 多恋人独立追加话题
+                var forceAddTopicMethod = loveDataType.GetMethod("ForceAddTopic");
+                if (forceAddTopicMethod != null)
+                {
+                    Harmony.Patch(forceAddTopicMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.LoveDataSocialTopicPatch), nameof(Patches.LoveDataSocialTopicPatch.ForceAddTopic_Prefix)));
+                    Log.LogInfo("成功应用ForceAddTopic补丁");
+                }
+
                 // 应用MapRoleViewPatch
                 Log.LogInfo("正在应用MapRoleView补丁...");
                 var mapRoleViewType = typeof(View.Main.MapRoleView);
@@ -163,8 +193,17 @@ namespace LinceMultipleLovers
                 if (refreshDataMethod != null)
                 {
                     Harmony.Patch(refreshDataMethod,
-                        prefix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.RefreshData_Prefix)));
+                        prefix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.RefreshData_Prefix)),
+                        postfix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.RefreshData_Postfix)));
                     Log.LogInfo("成功应用RefreshData补丁");
+                }
+
+                var mapRoleOnExitMethod = mapRoleViewType.GetMethod("OnExit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (mapRoleOnExitMethod != null)
+                {
+                    Harmony.Patch(mapRoleOnExitMethod,
+                        postfix: new HarmonyMethod(typeof(Patches.MapRoleViewPatch), nameof(Patches.MapRoleViewPatch.OnExit_Postfix)));
+                    Log.LogInfo("成功应用MapRoleView.OnExit补丁");
                 }
 
                 // 应用RolePatch
@@ -191,6 +230,7 @@ namespace LinceMultipleLovers
                     try
                     {
                         Harmony.Patch(onCellRenderMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MapRoleViewTopicPatch), nameof(Patches.MapRoleViewTopicPatch.OnCellRender_Prefix)),
                             postfix: new HarmonyMethod(typeof(Patches.MapRoleViewTopicPatch), nameof(Patches.MapRoleViewTopicPatch.OnCellRender_Postfix)));
                         Log.LogInfo("成功应用OnCellRender补丁");
                     }
@@ -202,6 +242,25 @@ namespace LinceMultipleLovers
                 else
                 {
                     Log.LogError("找不到OnCellRender方法");
+                }
+
+                // 应用NpcTopicViewPatch（快捷社交话题弹窗）
+                Log.LogInfo("正在应用NpcTopicView补丁...");
+                var npcTopicViewType = typeof(View.Love.NpcTopicView);
+                var npcTopicOnOpenMethod = npcTopicViewType.GetMethod("OnOpen", BindingFlags.Public | BindingFlags.Instance);
+                if (npcTopicOnOpenMethod != null)
+                {
+                    Harmony.Patch(npcTopicOnOpenMethod,
+                        prefix: new HarmonyMethod(typeof(Patches.NpcTopicViewPatch), nameof(Patches.NpcTopicViewPatch.OnOpen_Prefix)),
+                        postfix: new HarmonyMethod(typeof(Patches.NpcTopicViewPatch), nameof(Patches.NpcTopicViewPatch.OnOpen_Postfix)));
+                    Log.LogInfo("成功应用NpcTopicView.OnOpen补丁");
+                }
+                var baseViewOnCloseMethod = typeof(BaseView).GetMethod("OnClose", BindingFlags.Public | BindingFlags.Instance);
+                if (baseViewOnCloseMethod != null)
+                {
+                    Harmony.Patch(baseViewOnCloseMethod,
+                        postfix: new HarmonyMethod(typeof(Patches.NpcTopicViewPatch), nameof(Patches.NpcTopicViewPatch.BaseView_OnClose_Postfix)));
+                    Log.LogInfo("成功应用BaseView.OnClose补丁(NpcTopicView上下文清理)");
                 }
                 
                 // MapRoleView.OnCellCreate
@@ -393,6 +452,29 @@ namespace LinceMultipleLovers
                     Log.LogError("找不到RelationData.GetRelationship方法");
                 }
 
+                var isMatchRelationTypeMethod = relationDataType.GetMethod("IsMatchRelationType",
+                    BindingFlags.Public | BindingFlags.Instance,
+                    null,
+                    new[] { typeof(TheEntity.Role), typeof(int) },
+                    null);
+                if (isMatchRelationTypeMethod != null)
+                {
+                    try
+                    {
+                        Harmony.Patch(isMatchRelationTypeMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.RelationDataPatch), nameof(Patches.RelationDataPatch.IsMatchRelationType_Prefix)));
+                        Log.LogInfo("成功应用RelationData.IsMatchRelationType补丁");
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.LogError($"应用RelationData.IsMatchRelationType补丁失败: {ex}");
+                    }
+                }
+                else
+                {
+                    Log.LogError("找不到RelationData.IsMatchRelationType(Role, int)方法");
+                }
+
                 // 应用QuickSocialViewPatch
                 Log.LogInfo("正在应用QuickSocialView补丁...");
                 var quickSocialViewType = typeof(View.TheAction.QuickSocialView);
@@ -402,7 +484,8 @@ namespace LinceMultipleLovers
                     try
                     {
                         Harmony.Patch(onRenderSocialMethod,
-                            prefix: new HarmonyMethod(typeof(Patches.QuickSocialViewPatch), nameof(Patches.QuickSocialViewPatch.OnRenderSocial_Prefix)));
+                            prefix: new HarmonyMethod(typeof(Patches.QuickSocialViewPatch), nameof(Patches.QuickSocialViewPatch.OnRenderSocial_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.QuickSocialViewPatch), nameof(Patches.QuickSocialViewPatch.OnRenderSocial_Postfix)));
                         Log.LogInfo("成功应用QuickSocialView.OnRenderSocial补丁");
                     }
                     catch (Exception ex)
@@ -435,6 +518,14 @@ namespace LinceMultipleLovers
                 else
                 {
                     Log.LogError("找不到ShareView.RefreshFriend方法");
+                }
+
+                var shareCloseViewMethod = shareViewType.GetMethod("CloseView", BindingFlags.Public | BindingFlags.Instance);
+                if (shareCloseViewMethod != null)
+                {
+                    Harmony.Patch(shareCloseViewMethod,
+                        postfix: new HarmonyMethod(typeof(Patches.ShareViewPatch), nameof(Patches.ShareViewPatch.OnClose_Postfix)));
+                    Log.LogInfo("成功应用ShareView.CloseView补丁");
                 }
 
                 // 应用ActionUnlockPatch - 使用Harmony自动补丁
@@ -559,6 +650,21 @@ namespace LinceMultipleLovers
                     {
                         Log.LogError("找不到RoleMgr.GetRateType方法");
                     }
+
+                    var getRoleNameMethod = roleMgrType.GetMethod("GetRoleName", BindingFlags.Public | BindingFlags.Static);
+                    if (getRoleNameMethod != null)
+                    {
+                        Harmony.Patch(getRoleNameMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.RoleMgrPatch), nameof(Patches.RoleMgrPatch.GetRoleName_Postfix)));
+                        Log.LogInfo("成功应用RoleMgr.GetRoleName补丁(恋人专属昵称)");
+                    }
+                    else
+                    {
+                        Log.LogError("找不到RoleMgr.GetRoleName方法");
+                    }
+
+                    // 新开局/读档的话题与亲密度状态重置及恢复由 IntimacyContributionPatch 统一按顺序执行，
+                    // 避免 LoadEnd 多处 Postfix 顺序不确定导致刚恢复的话题状态被二次清空。
                 }
                 catch (Exception ex)
                 {
@@ -617,6 +723,276 @@ namespace LinceMultipleLovers
                 catch (Exception ex)
                 {
                     Log.LogError($"应用CustomEffectPatch补丁失败: {ex}");
+                }
+
+                // 应用MultiLoverInteractionPatch - 地图问候/详情取关/空间资料/离场约会/结局融洽度
+                Log.LogInfo("正在应用MultiLoverInteraction补丁...");
+                try
+                {
+                    var mapSceneViewType = typeof(View.Main.MapSceneView);
+                    var onNoEvtMethod = mapSceneViewType.GetMethod("OnNoEvtHappened", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (onNoEvtMethod != null)
+                    {
+                        Harmony.Patch(onNoEvtMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnNoEvtHappened_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnNoEvtHappened_Postfix)));
+                    }
+                    var onRenderRoleMethod = mapSceneViewType.GetMethod("OnRenderRole", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (onRenderRoleMethod != null)
+                    {
+                        Harmony.Patch(onRenderRoleMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnRenderRole_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_OnRenderRole_Postfix)));
+                    }
+                    var showGreetingMethod = mapSceneViewType.GetMethod("ShowGreetingEvt", BindingFlags.Public | BindingFlags.Instance);
+                    if (showGreetingMethod != null)
+                    {
+                        Harmony.Patch(showGreetingMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_ShowGreetingEvt_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.MapScene_ShowGreetingEvt_Postfix)));
+                    }
+
+                    var detailSocialViewType = typeof(View.Main.DetailSocialView);
+                    var refreshFocusMethod = detailSocialViewType.GetMethod("RefreshFocus", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (refreshFocusMethod != null)
+                    {
+                        Harmony.Patch(refreshFocusMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.DetailSocial_RefreshFocus_Postfix)));
+                    }
+
+                    var kzoneProfileType = typeof(View.TheAction.KZonePageProfileView);
+                    var kzoneSetDataMethod = kzoneProfileType.GetMethod("SetData", BindingFlags.Public | BindingFlags.Instance);
+                    if (kzoneSetDataMethod != null)
+                    {
+                        Harmony.Patch(kzoneSetDataMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.KZoneProfile_SetData_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.KZoneProfile_SetData_Postfix)));
+                    }
+
+                    var canActionMethod = typeof(ActionData).GetMethod("CanAction", BindingFlags.Public | BindingFlags.Instance);
+                    if (canActionMethod != null)
+                    {
+                        Harmony.Patch(canActionMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.ActionData_CanAction_Prefix)));
+                    }
+
+                    var condEndingOnIsMatch = typeof(Condition.ConditionerEnding).GetMethod("OnIsMatch", BindingFlags.Public | BindingFlags.Instance);
+                    if (condEndingOnIsMatch != null)
+                    {
+                        Harmony.Patch(condEndingOnIsMatch,
+                            prefix: new HarmonyMethod(typeof(Patches.MultiLoverInteractionPatch), nameof(Patches.MultiLoverInteractionPatch.ConditionerEnding_OnIsMatch_Prefix)));
+                    }
+
+                    Log.LogInfo("成功应用MultiLoverInteraction补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用MultiLoverInteraction补丁失败: {ex}");
+                }
+
+                // 应用IntimacyContributionPatch - 各恋人亲密度贡献追踪、旁挂存档与悬浮框展示
+                Log.LogInfo("正在应用IntimacyContribution补丁...");
+                try
+                {
+                    var roleSetAttrMethod = typeof(TheEntity.Role).GetMethod("SetAttr",
+                        BindingFlags.Public | BindingFlags.Instance,
+                        null,
+                        new[] { typeof(int), typeof(float), typeof(float) },
+                        null);
+                    if (roleSetAttrMethod != null)
+                    {
+                        Harmony.Patch(roleSetAttrMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.Role_SetAttr_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.Role_SetAttr_Postfix)));
+                    }
+
+                    var bagGiveItemMethod = typeof(BagMgr).GetMethod("GiveItem", BindingFlags.Public | BindingFlags.Instance);
+                    if (bagGiveItemMethod != null)
+                    {
+                        Harmony.Patch(bagGiveItemMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.BagMgr_GiveItem_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.BagMgr_GiveItem_Postfix)));
+                    }
+
+                    if (helpLoveActionMethod != null)
+                    {
+                        Harmony.Patch(helpLoveActionMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.HelpLoveAction_Prefix)));
+                    }
+
+                    var showEventMethod = typeof(CommonEvtMgr).GetMethod("ShowEvent", BindingFlags.Public | BindingFlags.Instance);
+                    if (showEventMethod != null)
+                    {
+                        Harmony.Patch(showEventMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.CommonEvtMgr_ShowEvent_Prefix)));
+                    }
+
+                    var saveMgrType = typeof(Sdk.SaveMgr);
+                    var saveMethod = saveMgrType.GetMethod("Save", BindingFlags.Public | BindingFlags.Instance);
+                    if (saveMethod != null)
+                    {
+                        Harmony.Patch(saveMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Save_Prefix)));
+                    }
+                    var saveAsyncMethod = saveMgrType.GetMethod("SaveAsync", BindingFlags.Public | BindingFlags.Instance);
+                    if (saveAsyncMethod != null)
+                    {
+                        Harmony.Patch(saveAsyncMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Save_Prefix)));
+                    }
+                    var loadMethod = saveMgrType.GetMethod("Load", BindingFlags.Public | BindingFlags.Instance);
+                    if (loadMethod != null)
+                    {
+                        Harmony.Patch(loadMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Load_Prefix)));
+                    }
+                    var loadAsyncMethod = saveMgrType.GetMethod("LoadAsync", BindingFlags.Public | BindingFlags.Instance);
+                    if (loadAsyncMethod != null)
+                    {
+                        Harmony.Patch(loadAsyncMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.SaveMgr_Load_Prefix)));
+                    }
+
+                    var rmInit = typeof(RoleMgr).GetMethod("Init", BindingFlags.Public | BindingFlags.Instance);
+                    if (rmInit != null)
+                    {
+                        Harmony.Patch(rmInit,
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.RoleMgr_Init_Postfix)));
+                    }
+                    var rmLoadEnd = typeof(RoleMgr).GetMethod("LoadEnd", BindingFlags.Public | BindingFlags.Instance);
+                    if (rmLoadEnd != null)
+                    {
+                        Harmony.Patch(rmLoadEnd,
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.RoleMgr_LoadEnd_Postfix)));
+                    }
+
+                    var currencyDescMethod = typeof(CurrencyDescHelper).GetMethod("Currency", BindingFlags.Public | BindingFlags.Static);
+                    if (currencyDescMethod != null)
+                    {
+                        Harmony.Patch(currencyDescMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.IntimacyContributionPatch), nameof(Patches.IntimacyContributionPatch.CurrencyDesc_Postfix)));
+                    }
+
+                    Log.LogInfo("成功应用IntimacyContribution补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用IntimacyContribution补丁失败: {ex}");
+                }
+
+                // 应用ModalInputBlockerPatch - 配置/关于面板打开时屏蔽游戏本体快捷键穿透
+                Log.LogInfo("正在应用ModalInputBlocker补丁...");
+                try
+                {
+                    var controlType = typeof(Control);
+                    var isPhasePrefix = new HarmonyMethod(typeof(Patches.ModalInputBlockerPatch), nameof(Patches.ModalInputBlockerPatch.Control_IsPhase_Prefix));
+                    var getKeyPrefix = new HarmonyMethod(typeof(Patches.ModalInputBlockerPatch), nameof(Patches.ModalInputBlockerPatch.Control_GetKey_Prefix));
+                    var updatePrefix = new HarmonyMethod(typeof(Patches.ModalInputBlockerPatch), nameof(Patches.ModalInputBlockerPatch.Control_Update_Prefix));
+
+                    foreach (string name in new[] { "IsClick", "IsPressing", "IsStartPress" })
+                    {
+                        var method = controlType.GetMethod(name, BindingFlags.Public | BindingFlags.Instance);
+                        if (method != null)
+                            Harmony.Patch(method, prefix: isPhasePrefix);
+                    }
+
+                    foreach (string name in new[] { "GetKeyDown", "GetKey", "GetKeyUp" })
+                    {
+                        var method = controlType.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+                        if (method != null)
+                            Harmony.Patch(method, prefix: getKeyPrefix);
+                    }
+
+                    var anyKeyGetter = controlType.GetProperty("anyKeyDown", BindingFlags.Public | BindingFlags.Static)?.GetGetMethod();
+                    if (anyKeyGetter != null)
+                        Harmony.Patch(anyKeyGetter, prefix: getKeyPrefix);
+
+                    var controlUpdate = controlType.GetMethod("Update", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (controlUpdate != null)
+                        Harmony.Patch(controlUpdate, prefix: updatePrefix);
+
+                    Log.LogInfo("成功应用ModalInputBlocker补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用ModalInputBlocker补丁失败: {ex}");
+                }
+
+                // 应用StorySingleCheckPatch - 按当前剧情角色自动隔离单身判定
+                Log.LogInfo("正在应用StorySingleCheck补丁...");
+                try
+                {
+                    var evtMgrType = typeof(CommonEvtMgr);
+                    var getEnableEvtIdMethod = evtMgrType.GetMethod("GetEnableEvtId", BindingFlags.Public | BindingFlags.Instance);
+                    if (getEnableEvtIdMethod != null)
+                    {
+                        Harmony.Patch(getEnableEvtIdMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Postfix)));
+                    }
+
+                    var getEnableEvtIdsMethod = evtMgrType.GetMethod("GetEnableEvtIds", BindingFlags.Public | BindingFlags.Instance);
+                    if (getEnableEvtIdsMethod != null)
+                    {
+                        Harmony.Patch(getEnableEvtIdsMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetEnableEvtId_Postfix)));
+                    }
+
+                    var isMatchCondMethod = evtMgrType.GetMethod("IsMatchCondition",
+                        BindingFlags.Public | BindingFlags.Static,
+                        null,
+                        new[] { typeof(List<List<double>>), typeof(bool) },
+                        null);
+                    if (isMatchCondMethod != null)
+                    {
+                        Harmony.Patch(isMatchCondMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchCondition_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchCondition_Postfix)));
+                    }
+
+                    var showEvtMethod = evtMgrType.GetMethod("ShowEvent", BindingFlags.Public | BindingFlags.Instance);
+                    if (showEvtMethod != null)
+                    {
+                        Harmony.Patch(showEvtMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.ShowEvent_Prefix)));
+                    }
+
+                    var talkOnCloseMethod = typeof(View.Evt.NewTalkView).GetMethod("OnClose", BindingFlags.Public | BindingFlags.Instance);
+                    if (talkOnCloseMethod != null)
+                    {
+                        Harmony.Patch(talkOnCloseMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.NewTalkView_OnClose_Postfix)));
+                    }
+
+                    var getOptionsMethod = evtMgrType.GetMethod("GetOptions", BindingFlags.NonPublic | BindingFlags.Instance);
+                    if (getOptionsMethod != null)
+                    {
+                        Harmony.Patch(getOptionsMethod,
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.GetOptions_Postfix)));
+                    }
+
+                    var selectOptionMethod = evtMgrType.GetMethod("SelectOption", BindingFlags.Public | BindingFlags.Instance);
+                    if (selectOptionMethod != null)
+                    {
+                        Harmony.Patch(selectOptionMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.SelectOption_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.SelectOption_Postfix)));
+                    }
+
+                    var isMatchToastMethod = evtMgrType.GetMethod("IsMatchConditionThenToast", BindingFlags.Public | BindingFlags.Static);
+                    if (isMatchToastMethod != null)
+                    {
+                        Harmony.Patch(isMatchToastMethod,
+                            prefix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchConditionThenToast_Prefix)),
+                            postfix: new HarmonyMethod(typeof(Patches.StorySingleCheckPatch), nameof(Patches.StorySingleCheckPatch.IsMatchConditionThenToast_Postfix)));
+                    }
+
+                    Log.LogInfo("成功应用StorySingleCheck补丁");
+                }
+                catch (Exception ex)
+                {
+                    Log.LogError($"应用StorySingleCheck补丁失败: {ex}");
                 }
 
                 Log.LogInfo("所有补丁应用完成!");
@@ -698,6 +1074,6 @@ namespace LinceMultipleLovers
     {
         public const string PLUGIN_GUID = "lince.multiplelovers";
         public const string PLUGIN_NAME = "LinceMultipleLovers";
-        public const string PLUGIN_VERSION = "1.0.1";
+        public const string PLUGIN_VERSION = "1.1.1";
     }
 }

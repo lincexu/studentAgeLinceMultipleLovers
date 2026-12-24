@@ -38,35 +38,35 @@ namespace LinceMultipleLovers
                 "通用设置",
                 "绕过单身检查",
                 true,
-                "允许在已有恋人的情况下继续告白"
+                "已有恋人时仍允许继续告白，并按当前剧情角色自动隔离单身判定（自动放行未恋爱角色的被表白事件、定情选项与暧昧分支）"
             );
 
             AlwaysSingleCheck = config.Bind(
                 "通用设置",
                 "主角始终判定为单身",
                 false,
-                "主角单身判定始终为真（用于调试或特殊玩法）"
+                "全局强制单身判定（含毕业单身结局/单身主义，日常多恋人游玩无需开启）"
             );
 
             AllowLoveActivity = config.Bind(
                 "通用设置",
                 "允许恋爱活动",
                 true,
-                "即使开启强制单身，也允许恋爱活动触发（用于任务推进）"
+                "仅在开启「主角始终判定为单身」时生效：强制单身期间豁免 5 项恋爱约会行动解锁"
             );
 
             ForceNoLoveHistory = config.Bind(
                 "通用设置",
                 "强制无恋爱经历",
                 false,
-                "开启时，主角始终被判定为无恋爱经历（condition [11,3] 始终返回true）。关闭时正常验证historyLover"
+                "开启时条件 [11,3] 始终判定为未发生（用于毕业刷出母胎单身相亲对象冯馨月/涂嘉城），日常游玩保持关闭"
             );
 
             LockLoverId = config.Bind(
                 "通用设置",
                 "锁定loverId",
                 false,
-                "开启后 loverId 不再自动切换（持久配置，区别于控制台 LINCE LOVERID LOCK 的运行时锁定）"
+                "开启后固定当前活跃恋人（约会行动与毕业陪伴对象），不被地图交互自动切走"
             );
 
             DebugMode = config.Bind(

@@ -3,15 +3,17 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>LinceMultipleLovers</AssemblyName>
-    <Version>1.0.1</Version>
-    <AssemblyVersion>1.0.1.0</AssemblyVersion>
-    <FileVersion>1.0.1.0</FileVersion>
+    <Version>1.1.1</Version>
+    <AssemblyVersion>1.1.1.0</AssemblyVersion>
+    <FileVersion>1.1.1.0</FileVersion>
     <Authors>Lince</Authors>
     <Description>多恋人Mod - 允许同时拥有多个恋人</Description>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
+    <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\StudentAge</GameDir>
+    <DeployToGame Condition="'$(DeployToGame)' == ''">true</DeployToGame>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,71 +22,72 @@
 
     <!-- BepInEx Core -->
     <Reference Include="BepInEx">
-      <HintPath>E:\steam\steamapps\common\StudentAge\BepInEx\core\BepInEx.dll</HintPath>
+      <HintPath>$(GameDir)\BepInEx\core\BepInEx.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="0Harmony">
-      <HintPath>E:\steam\steamapps\common\StudentAge\BepInEx\core\0Harmony.dll</HintPath>
+      <HintPath>$(GameDir)\BepInEx\core\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="MonoMod.RuntimeDetour">
-      <HintPath>E:\steam\steamapps\common\StudentAge\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath>
+      <HintPath>$(GameDir)\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="MonoMod.Utils">
-      <HintPath>E:\steam\steamapps\common\StudentAge\BepInEx\core\MonoMod.Utils.dll</HintPath>
+      <HintPath>$(GameDir)\BepInEx\core\MonoMod.Utils.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    
+
     <!-- Game Assemblies -->
     <Reference Include="Assembly-CSharp">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\Assembly-CSharp.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.UIModule">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\UnityEngine.UIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.ImageConversionModule">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\UnityEngine.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.InputLegacyModule">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Unity.TextMeshPro">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\Unity.TextMeshPro.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\Unity.TextMeshPro.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine.UI">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\UnityEngine.UI.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\UnityEngine.UI.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Unity.InputSystem">
-      <HintPath>E:\steam\steamapps\common\StudentAge\StudentAge_Data\Managed\Unity.InputSystem.dll</HintPath>
+      <HintPath>$(GameDir)\StudentAge_Data\Managed\Unity.InputSystem.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    
+
     <!-- System -->
     <Reference Include="System" />
     <Reference Include="System.Core" />
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="if not exist &quot;E:\steam\steamapps\common\StudentAge\BepInEx\plugins\LinceMultipleLovers&quot; mkdir &quot;E:\steam\steamapps\common\StudentAge\BepInEx\plugins\LinceMultipleLovers&quot;&#xD;&#xA;copy &quot;$(TargetPath)&quot; &quot;E:\steam\steamapps\common\StudentAge\BepInEx\plugins\LinceMultipleLovers\&quot; /Y" />
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(DeployToGame)' == 'true' and Exists('$(GameDir)\BepInEx\plugins')">
+    <MakeDir Directories="$(GameDir)\BepInEx\plugins\LinceMultipleLovers" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\LinceMultipleLovers" SkipUnchangedFiles="false" />
   </Target>
 
 </Project>

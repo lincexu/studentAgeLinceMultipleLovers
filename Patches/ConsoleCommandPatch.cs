@@ -228,6 +228,7 @@ namespace LinceMultipleLovers.Patches
 
             // 2. 从 MultipleLoversManager 中移除
             LinceMultipleLoversPlugin.LoversManager.RemoveLover(npcId);
+            IntimacyContributionTracker.RemoveLover(npcId);
 
             // 3. 如果当前 loverId 是该角色，切换到其他恋人或清空
             if (loveData.loverId == npcId)

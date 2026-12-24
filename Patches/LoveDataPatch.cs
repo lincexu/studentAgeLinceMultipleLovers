@@ -171,6 +171,22 @@ namespace LinceMultipleLovers.Patches
         {
             __state = __instance.loverId; // 保存原恋人ID
             _intimacyBeforeSetLover = Singleton<RoleMgr>.Ins.GetRole().GetAttr(520); // 保存当前亲密值到静态字段
+
+            if (ModConfig.EnableMultipleLovers.Value)
+            {
+                if (_roleId > 0 && __state == 0 && !LoverIdInterceptor.HasLover())
+                {
+                    // 首位恋人：将原版初始化的 +5 亲密度直接计入该恋人
+                    IntimacyContributionTracker.FirstLoverBeingSet = _roleId;
+                    IntimacyContributionTracker.SuppressTracking = false;
+                }
+                else if (_roleId > 0)
+                {
+                    // 新增第 2+ 位恋人：屏蔽原版临时重置为 5 再恢复原值的过渡波动
+                    IntimacyContributionTracker.FirstLoverBeingSet = 0;
+                    IntimacyContributionTracker.SuppressTracking = true;
+                }
+            }
             
             if (ModConfig.DebugMode.Value)
             {
@@ -182,56 +198,66 @@ namespace LinceMultipleLovers.Patches
         [HarmonyPostfix]
         public static void SetLover_Postfix(LoveData __instance, int _roleId, int __state)
         {
-            if (!ModConfig.EnableMultipleLovers.Value)
-                return;
-
-            if (_roleId > 0)
+            try
             {
-                // 添加到Mod的多恋人列表
-                LinceMultipleLoversPlugin.LoversManager.AddLover(_roleId);
+                if (!ModConfig.EnableMultipleLovers.Value)
+                    return;
 
-                // 如果之前有恋人，保留原恋人
-                if (__state > 0 && __state != _roleId)
+                if (_roleId > 0)
                 {
-                    LinceMultipleLoversPlugin.LoversManager.AddLover(__state);
-                    
-                    // 重要：不恢复loverId，保持为新恋人
-                    // 这样珍贵回忆等系统能正确响应
-                    // loverId会在下次交互时通过MapRoleView.RefreshData自动调整
-                    
-                    if (ModConfig.DebugMode.Value)
+                    // 添加到Mod的多恋人列表
+                    LinceMultipleLoversPlugin.LoversManager.AddLover(_roleId);
+                    IntimacyContributionTracker.EnsureLoverEntry(_roleId);
+
+                    // 如果之前有恋人，保留原恋人
+                    if (__state > 0 && __state != _roleId)
                     {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 添加新恋人 {_roleId}，保留原恋人 {__state}，loverId保持为{_roleId}");
+                        LinceMultipleLoversPlugin.LoversManager.AddLover(__state);
+                        
+                        // 重要：不恢复loverId，保持为新恋人
+                        // 这样珍贵回忆等系统能正确响应
+                        // loverId会在下次交互时通过MapRoleView.RefreshData自动调整
+                        
+                        if (ModConfig.DebugMode.Value)
+                        {
+                            LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 添加新恋人 {_roleId}，保留原恋人 {__state}，loverId保持为{_roleId}");
+                        }
+                    }
+                    else
+                    {
+                        if (ModConfig.DebugMode.Value)
+                        {
+                            LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 设置第一个恋人 {_roleId}");
+                        }
+                    }
+                    
+                    // 恢复亲密值（阻止重置为5）
+                    if (_intimacyBeforeSetLover > 5f)
+                    {
+                        Singleton<RoleMgr>.Ins.GetRole().SetAttr(520, _intimacyBeforeSetLover, 0f);
+                        
+                        if (ModConfig.DebugMode.Value)
+                        {
+                            LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 恢复亲密值: {_intimacyBeforeSetLover} (阻止重置为5)");
+                        }
                     }
                 }
-                else
+                else if (__state > 0)
                 {
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 设置第一个恋人 {_roleId}");
-                    }
-                }
-                
-                // 恢复亲密值（阻止重置为5）
-                if (_intimacyBeforeSetLover > 5f)
-                {
-                    Singleton<RoleMgr>.Ins.GetRole().SetAttr(520, _intimacyBeforeSetLover, 0f);
+                    // 分手/清除恋人
+                    LinceMultipleLoversPlugin.LoversManager.RemoveLover(__state);
+                    IntimacyContributionTracker.RemoveLover(__state);
                     
                     if (ModConfig.DebugMode.Value)
                     {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 恢复亲密值: {_intimacyBeforeSetLover} (阻止重置为5)");
+                        LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 分手，移除恋人 {__state}");
                     }
                 }
             }
-            else if (__state > 0)
+            finally
             {
-                // 分手/清除恋人
-                LinceMultipleLoversPlugin.LoversManager.RemoveLover(__state);
-                
-                if (ModConfig.DebugMode.Value)
-                {
-                    LinceMultipleLoversPlugin.Log.LogInfo($"[SetLover] 分手，移除恋人 {__state}");
-                }
+                IntimacyContributionTracker.SuppressTracking = false;
+                IntimacyContributionTracker.FirstLoverBeingSet = 0;
             }
         }
 
@@ -259,8 +285,15 @@ namespace LinceMultipleLovers.Patches
                 return false;
             }
 
-            // 检查是否有任何恋人在当前地图
+            // 检查是否有任何恋人在当前地图（优先检查当前 loverId）
+            LoverInteractionContext.GreetingLoverId = 0;
             var lovers = LoverIdInterceptor.GetAllLoverIds();
+            if (__instance.loverId > 0 && lovers.Contains(__instance.loverId))
+            {
+                lovers.Remove(__instance.loverId);
+                lovers.Insert(0, __instance.loverId);
+            }
+
             foreach (var loverId in lovers)
             {
                 if (Singleton<FuncMgr>.Ins.GetMapData().GetMapByNpc(loverId) == _mapId)
@@ -268,6 +301,13 @@ namespace LinceMultipleLovers.Patches
                     int evtId = Singleton<CommonEvtMgr>.Ins.GetEnableEvtId(21, loverId, _mapId, false);
                     if (evtId > 0)
                     {
+                        LoverInteractionContext.GreetingLoverId = loverId;
+                        if (__instance.loverId != loverId)
+                        {
+                            __instance.loverId = loverId;
+                            if (!LoverIdInterceptor.LoverIdLocked)
+                                LastInteractedLover.SetLastLover(loverId);
+                        }
                         __result = evtId;
                         if (ModConfig.DebugMode.Value)
                         {
@@ -283,7 +323,8 @@ namespace LinceMultipleLovers.Patches
         }
 
         /// <summary>
-        /// 修改CanGiveBirthdayGift方法 - 检查多个恋人的生日
+        /// 修改CanGiveBirthdayGift方法 - 只检查当前交互的目标恋人是否过生日，
+        /// 避免A恋人生日时把B恋人也误判为生日状态。
         /// 原逻辑: return this.loverId != 0 && Singleton<RoleMgr>.Ins.GetRole(this.loverId).IsBirthday();
         /// </summary>
         [HarmonyPatch(typeof(LoveData), nameof(LoveData.CanGiveBirthdayGift))]
@@ -293,24 +334,65 @@ namespace LinceMultipleLovers.Patches
             if (!ModConfig.EnableMultipleLovers.Value)
                 return true; // 执行原方法
 
-            // 检查所有恋人的生日
-            var lovers = LoverIdInterceptor.GetAllLoverIds();
-            foreach (var loverId in lovers)
+            int targetNpcId = LoverInteractionContext.CurrentNpcId;
+            if (targetNpcId <= 0)
+                targetNpcId = MapRoleViewTopicPatch.CurrentNpcId;
+            if (targetNpcId <= 0)
+                targetNpcId = __instance.loverId;
+
+            if (targetNpcId <= 0 || !LoverIdInterceptor.IsLover(targetNpcId))
             {
-                Role role = Singleton<RoleMgr>.Ins.GetRole(loverId);
-                if (role != null && role.IsBirthday())
-                {
-                    __result = true;
-                    if (ModConfig.DebugMode.Value)
-                    {
-                        LinceMultipleLoversPlugin.Log.LogInfo($"[CanGiveBirthdayGift] 恋人 {loverId}({role.Name}) 生日");
-                    }
-                    return false;
-                }
+                __result = false;
+                return false;
             }
 
-            __result = false;
+            Role role = Singleton<RoleMgr>.Ins.GetRole(targetNpcId);
+            __result = role != null && role.IsBirthday();
+
+            if (ModConfig.DebugMode.Value)
+            {
+                LinceMultipleLoversPlugin.Log.LogInfo(
+                    $"[CanGiveBirthdayGift] 目标恋人 {targetNpcId}({role?.Name ?? "null"}) 是否生日: {__result}");
+            }
+
             return false;
+        }
+
+        /// <summary>
+        /// 新回合前缀 - 标记回合亲密度自然衰减阶段，并记录原版已处理的 loverId。
+        /// </summary>
+        public static void NewRound_Prefix(LoveData __instance, out int __state)
+        {
+            __state = __instance.loverId;
+            LoverInteractionContext.IsNewRoundDecay = true;
+        }
+
+        /// <summary>
+        /// 新回合后缀 - 清除衰减标记，并为除原版已提醒的 loverId 之外所有当月过生日的恋人弹出提醒。
+        /// </summary>
+        public static void NewRound_Postfix(LoveData __instance, int __state)
+        {
+            LoverInteractionContext.IsNewRoundDecay = false;
+
+            if (!ModConfig.EnableMultipleLovers.Value)
+                return;
+
+            var lovers = LoverIdInterceptor.GetAllLoverIds();
+            foreach (int loverId in lovers)
+            {
+                if (loverId <= 0 || loverId == __state)
+                    continue;
+
+                Role? role = Singleton<RoleMgr>.Ins?.GetRole(loverId);
+                if (role != null && role.IsBirthday())
+                {
+                    Singleton<TipsMgr>.Ins?.AddNotifyTxt(DescCtrl.GetTxt<string>(1098, role.Name));
+                    if (ModConfig.DebugMode.Value)
+                    {
+                        LinceMultipleLoversPlugin.Log.LogInfo($"[NewRound] 补充恋人生日提醒: {role.Name}({loverId})");
+                    }
+                }
+            }
         }
 
         /// <summary>

@@ -52,43 +52,44 @@ namespace LinceMultipleLovers.Patches
                 // 检查是否应该使用原版单身验证逻辑
                 // 关键优化：AllowLoveActivity=true 且当前是type=3行动解锁检查时使用原版逻辑
                 bool useOriginalLogic = ShouldUseOriginalSingleCheck();
-                
-                if (value == 1)
-                {
-                    // [52, 1, 1] - 已脱单（有恋人）
-                    __result = loverIds.Count > 0;
-                }
-                else
-                {
-                    // [52, 1, -1或其他] - 单身（无恋人）
-                    __result = loverIds.Count == 0;
-                }
-                
-                // 如果启用了"始终单身"选项且不使用原版逻辑，则强制返回单身状态
+
                 if (ModConfig.AlwaysSingleCheck.Value && !useOriginalLogic)
                 {
-                    if (value == 1)
-                    {
-                        // [52, 1, 1] - 已脱单，但强制返回false
-                        __result = false;
-                    }
-                    else
-                    {
-                        // [52, 1, -1或其他] - 单身，强制返回true
-                        __result = true;
-                    }
-                    
+                    // 显式开启全局「主角始终判定为单身」调试/特殊玩法开关
+                    __result = (value != 1);
+
                     if (ModConfig.DebugMode.Value)
                     {
                         LinceMultipleLoversPlugin.Log.LogInfo($"[ConditionerLove2] 强制单身模式: value={value}, 结果={__result}, 上下文={GetContextInfo()}");
                     }
                 }
-                else if (ModConfig.DebugMode.Value)
+                else if (ModConfig.BypassSingleCheck.Value &&
+                         StorySingleCheckContext.TryGetTargetNpc(__instance, out int storyNpcId))
                 {
-                    string mode = useOriginalLogic ? "原版逻辑" : "正常模式";
-                    LinceMultipleLoversPlugin.Log.LogInfo($"[ConditionerLove2] 脱单检查({mode}): value={value}, 恋人数量={loverIds.Count}, 结果={__result}, 上下文={GetContextInfo()}");
+                    // 根源适配：在某位可攻略角色的剧情事件/对话分支/定情选项中，
+                    // 仅按“是否已与该角色恋爱”独立判定单身/脱单，屏蔽其他恋人的干扰
+                    bool isLoverOfThisNpc = loverIds.Contains(storyNpcId);
+                    __result = (value == 1) ? isLoverOfThisNpc : !isLoverOfThisNpc;
+
+                    if (ModConfig.DebugMode.Value)
+                    {
+                        LinceMultipleLoversPlugin.Log.LogInfo(
+                            $"[ConditionerLove2] 剧情角色隔离判定: npc={storyNpcId}, isLover={isLoverOfThisNpc}, value={value}, 结果={__result}");
+                    }
                 }
-                
+                else
+                {
+                    // 全局/公共场景（恋爱约会行动、毕业结局文案、脱单短信、空间动态、光棍节、单身主义等）：
+                    // 使用真实全员恋人状态
+                    __result = (value == 1) ? (loverIds.Count > 0) : (loverIds.Count == 0);
+
+                    if (ModConfig.DebugMode.Value)
+                    {
+                        string mode = useOriginalLogic ? "原版逻辑" : "正常模式";
+                        LinceMultipleLoversPlugin.Log.LogInfo($"[ConditionerLove2] 脱单检查({mode}): value={value}, 恋人数量={loverIds.Count}, 结果={__result}, 上下文={GetContextInfo()}");
+                    }
+                }
+
                 return false; // 跳过原方法
             }
             
@@ -219,16 +220,24 @@ namespace LinceMultipleLovers.Patches
             // subType = 1: 脱单/单身进度
             if (subType == 1)
             {
-                if (value == 1)
+                bool matched;
+                bool useOriginalLogic = ShouldUseOriginalSingleCheck();
+                if (ModConfig.AlwaysSingleCheck.Value && !useOriginalLogic)
                 {
-                    // 已脱单进度
-                    __result = (loverIds.Count > 0) ? (1f, 1f) : (0f, 1f);
+                    matched = (value != 1);
+                }
+                else if (ModConfig.BypassSingleCheck.Value &&
+                         StorySingleCheckContext.TryGetTargetNpc(__instance, out int storyNpcId))
+                {
+                    bool isLoverOfThisNpc = loverIds.Contains(storyNpcId);
+                    matched = (value == 1) ? isLoverOfThisNpc : !isLoverOfThisNpc;
                 }
                 else
                 {
-                    // 单身进度
-                    __result = (loverIds.Count == 0) ? (1f, 1f) : (0f, 1f);
+                    matched = (value == 1) ? (loverIds.Count > 0) : (loverIds.Count == 0);
                 }
+
+                __result = matched ? (1f, 1f) : (0f, 1f);
                 return false; // 跳过原方法
             }
             
